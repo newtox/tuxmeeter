@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=TuxMeeter
+GenericName=Audio Mixer
+Comment=Audio mixer with virtual inputs and outputs
+Comment[de]=Audio-Mixer mit virtuellen Ein- und Ausgängen
+Exec=tuxmeeter
+Icon=tuxmeeter
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=voicemeeter;mixer;pipewire;equalizer;
+StartupWMClass=tuxmeeter

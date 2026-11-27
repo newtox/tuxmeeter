@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>tuxmeeter</id>
+  <name>TuxMeeter</name>
+  <summary>Audio mixer with virtual inputs and outputs</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>CC-BY-NC-SA-4.0</project_license>
+  <description>
+    <p>
+      A mixer for Linux in the style of Voicemeeter. It creates virtual inputs and outputs in PipeWire,
+      so you can route each app and microphone to headphones, speakers and virtual microphones for
+      Discord, OBS or your game, with a parametric EQ on every channel.
+    </p>
+  </description>
+  <launchable type="desktop-id">tuxmeeter.desktop</launchable>
+  <url type="homepage">https://github.com/newtox/tuxmeeter</url>
+  <developer id="io.github.newtox">
+    <name>Justin</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>
