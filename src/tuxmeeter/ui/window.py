@@ -10,6 +10,7 @@ from ..i18n import available_languages, tr
 from ..labels import channel_name
 from ..pipewire import list_nodes
 from ..presets import PresetError, export_settings, import_settings
+from ..voicemeeter import VoicemeeterError, import_voicemeeter
 from .files import ask_open, ask_save
 from .strip import Strip
 
@@ -24,7 +25,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.restart_requested = False
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QtGui.QIcon(str(ICON_PATH)))
-        self.resize(1900, 700)
+        self.resize(1920, 720)
 
         self.save_timer = QtCore.QTimer(self)
         self.save_timer.setSingleShot(True)
@@ -46,7 +47,7 @@ class MainWindow(QtWidgets.QMainWindow):
         root.addLayout(top)
 
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(5)
         self.strips = []
         sections = [
             (tr("HARDWARE INPUTS"), HW_INPUTS, "hw_in"),
@@ -99,6 +100,7 @@ class MainWindow(QtWidgets.QMainWindow):
         file_menu = self.menuBar().addMenu(tr("&File"))
         file_menu.addAction(tr("Import settings …"), self.import_settings)
         file_menu.addAction(tr("Export settings …"), self.export_settings)
+        file_menu.addAction(tr("Import Voicemeeter settings …"), self.import_voicemeeter)
         file_menu.addSeparator()
         if os.environ.get("APPIMAGE"):
             file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu)
@@ -131,6 +133,9 @@ class MainWindow(QtWidgets.QMainWindow):
             tr("This replaces all channels, routing, EQs and effects. TuxMeeter restarts afterwards. Continue?"))
         if answer != QtWidgets.QMessageBox.StandardButton.Yes:
             return
+        self.apply_imported(new)
+
+    def apply_imported(self, new):
         new["language"] = self.cfg["language"]
         new["menu_entry_asked"] = self.cfg["menu_entry_asked"]
         self.cfg.clear()
@@ -138,6 +143,37 @@ class MainWindow(QtWidgets.QMainWindow):
         save_config(self.cfg)
         self.restart_requested = True
         QtWidgets.QApplication.quit()
+
+    def import_voicemeeter(self):
+        title = tr("Import Voicemeeter settings")
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, title, str(Path.home()), tr("Voicemeeter settings (*.xml);;All files (*)"))
+        if not path:
+            return
+        try:
+            sources, sinks = list_nodes()
+        except (RuntimeError, ValueError):
+            sources, sinks = [], []
+        try:
+            result = import_voicemeeter(path, sources, sinks)
+        except (OSError, VoicemeeterError) as e:
+            QtWidgets.QMessageBox.warning(self, title, tr("Could not import: {error}", error=e))
+            return
+        lines = [f"• {note}" for note in result.notes]
+        if result.unmatched:
+            lines.append("")
+            lines.append(tr("No matching Linux device found for:"))
+            lines += [f"• {name}" for name in result.unmatched]
+            lines.append(tr("Pick these devices in the mixer after the restart."))
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        box.setText(
+            tr("This replaces all channels, routing, EQs and effects. TuxMeeter restarts afterwards. Continue?"))
+        box.setInformativeText("\n".join(lines))
+        box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.Cancel)
+        if box.exec() == QtWidgets.QMessageBox.StandardButton.Yes:
+            self.apply_imported(result.cfg)
 
     def export_settings(self):
         path = ask_save(self, tr("Export settings"), tr("TuxMeeter settings (*.json)"), "tuxmeeter-settings")
