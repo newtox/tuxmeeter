@@ -78,6 +78,9 @@ QPushButton#fx[active="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2
     border: none; color: white; }
 QPushButton#mute { font-weight: 800; }
 QPushButton#mute:checked { background: $danger; border-color: $danger; color: white; }
+QPushButton#monitor { padding: 0; font-size: 12pt; }
+QPushButton#monitor:checked { background: $accent2; border-color: $accent2; }
+QFrame#monitorBox { background: $card; border: 1px solid $border; border-radius: 10px; }
 QPushButton#default { padding: 3px 2px; }
 QPushButton#default[active="true"] { background: rgba(47, 208, 138, 0.18); border-color: $green; color: $green;
     font-weight: 700; }

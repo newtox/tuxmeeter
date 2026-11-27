@@ -259,6 +259,10 @@ def import_voicemeeter(path, sources=(), sinks=()):
             target["device"] = match or ""
             if match is None:
                 result.unmatched.append(dev)
+    monitor_bus = next((key for i, key in enumerate(HW_BUSES[:n_a], 1) if buses.get(i, {}).get("monitor") == "1"),
+                       None)
+    if monitor_bus:
+        cfg["monitor"]["bus"] = monitor_bus
     for i, key in enumerate(VIRT_BUSES[:n_b], 1):
         vm_index = n_a + i
         b = buses.get(vm_index, {})

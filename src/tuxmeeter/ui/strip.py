@@ -5,7 +5,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ..constants import BUSES, HW_BUSES, VIRT_BUSES, virt_desc, virt_node
 from ..i18n import tr
-from ..labels import channel_name, default_name
+from ..labels import channel_name, default_name, labeled
 from ..pipewire import try_run
 from ..presets import effect_name
 from .effects_dialog import EffectsDialog
@@ -52,7 +52,7 @@ class Strip(QtWidgets.QFrame):
         v.addWidget(self.title)
 
         virtual = kind in ("virt_in", "virt_bus")
-        self.sub = QtWidgets.QLabel(virt_desc(key) if virtual else key)
+        self.sub = QtWidgets.QLabel(virt_desc(key) if virtual else self.sub_text())
         self.sub.setObjectName("sub")
         self.sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         v.addWidget(self.sub)
@@ -149,7 +149,20 @@ class Strip(QtWidgets.QFrame):
         self.mute.setCheckable(True)
         self.mute.setChecked(self.cfg["mute"])
         self.mute.toggled.connect(self.on_mute)
-        v.addWidget(self.mute)
+        bottom = QtWidgets.QHBoxLayout()
+        bottom.setSpacing(4)
+        bottom.addWidget(self.mute, 1)
+        self.monitor_btn = None
+        if self.is_input or kind == "virt_bus":
+            self.monitor_btn = QtWidgets.QPushButton("🎧")
+            self.monitor_btn.setObjectName("monitor")
+            self.monitor_btn.setCheckable(True)
+            self.monitor_btn.setFixedSize(BUTTON_HEIGHT + 6, BUTTON_HEIGHT + 2)
+            self.monitor_btn.setChecked(bool(self.cfg.get("monitor")))
+            self.monitor_btn.toggled.connect(self.on_monitor)
+            bottom.addWidget(self.monitor_btn)
+            self.sync_monitor_tooltip()
+        v.addLayout(bottom)
 
     def sync_apps_label(self):
         running = dict(self.win.linker.running_apps)
@@ -192,12 +205,17 @@ class Strip(QtWidgets.QFrame):
         kind = "source" if self.kind == "hw_in" else "sink"
         device = self.cfg["device"]
         is_default = bool(device) and defaults.get(kind) == device
+        base = self.sub_text()
         if is_default:
-            text = f"{self.key} · ★ {tr('Default')}" if self.is_input else f"★ {tr('Default')}"
+            star = f"★ {tr('Default')}"
+            text = f"{base} · {star}" if base and self.is_input else star
         else:
-            text = self.key
+            text = base
         self.sub.setText(text)
         self.sub.setToolTip(tr("The selected device is the system-wide default") if is_default else "")
+
+    def sub_text(self):
+        return self.key if self.cfg["name"] else ""
 
     def contextMenuEvent(self, event):
         menu = QtWidgets.QMenu(self)
@@ -269,6 +287,8 @@ class Strip(QtWidgets.QFrame):
         self.title.setText(channel_name(self.cfg, self.key))
         self.title.setToolTip(channel_name(self.cfg, self.key))
         self.title.setCursorPosition(0)
+        if self.kind in ("hw_in", "hw_bus"):
+            self.sub.setText(self.sub_text())
         self.win.refresh_tooltips()
         for dialog in (self.eq_dialog, self.fx_dialog):
             if dialog is not None:
@@ -286,6 +306,17 @@ class Strip(QtWidgets.QFrame):
         self.dsp.refresh_gain()
         self.update_gain_label()
         self.win.changed()
+
+    def on_monitor(self, on):
+        self.cfg["monitor"] = on
+        self.win.changed()
+
+    def sync_monitor_tooltip(self):
+        if self.monitor_btn is None:
+            return
+        bus = self.win.cfg["monitor"]["bus"]
+        target = labeled(self.win.cfg["buses"][bus], bus)
+        self.monitor_btn.setToolTip(tr("Listen to this channel on {output}", output=target))
 
     def on_mute(self, on):
         self.cfg["mute"] = on

@@ -3,7 +3,7 @@ from PySide6 import QtWidgets
 from ..config import channel_cfg
 from ..constants import HW_BUSES, HW_INPUTS, VIRT_BUSES, VIRT_INPUTS, virt_desc
 from ..i18n import tr
-from ..labels import channel_name
+from ..labels import labeled
 
 
 class ChannelsDialog(QtWidgets.QDialog):
@@ -29,7 +29,7 @@ class ChannelsDialog(QtWidgets.QDialog):
             box = QtWidgets.QGroupBox(title)
             v = QtWidgets.QVBoxLayout(box)
             for key in keys:
-                label = f"{key} · {channel_name(channel_cfg(win.cfg, key), key)}"
+                label = labeled(channel_cfg(win.cfg, key), key)
                 if virtual:
                     label += f"  ({virt_desc(key)})"
                 check = QtWidgets.QCheckBox(label)

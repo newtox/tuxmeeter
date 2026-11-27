@@ -59,7 +59,7 @@ POTATO = f"""<?xml version="1.0" encoding="utf-8"?>
 {strip(7, busa='1', busa2='1', mono='1')}
 {strip(8, busa='1', busa2='1')}
 <Bus index='1' mute='0' mono='0' EQon='0' dblevel='-30.00' />
-<Bus index='2' mute='1' mono='0' EQon='1' dblevel='-9.00' />
+<Bus index='2' mute='1' mono='0' EQon='1' monitor='1' dblevel='-9.00' />
 <Bus index='3' mute='1' EQon='0' dblevel='0.00' />
 <Bus index='4' mute='1' EQon='0' dblevel='0.00' />
 <Bus index='5' mute='1' EQon='0' dblevel='0.00' />
@@ -184,3 +184,7 @@ def test_rejects_other_files(tmp_path):
 def test_unused_channels_are_hidden(result):
     enabled = {k: ch["enabled"] for group in ("inputs", "buses") for k, ch in result.cfg[group].items()}
     assert [k for k, on in enabled.items() if not on] == ["HW3", "A3", "A4", "A5", "B3"]
+
+
+def test_monitor_bus_is_taken_over(result):
+    assert result.cfg["monitor"]["bus"] == "A2"

@@ -8,7 +8,7 @@ from .. import desktop_entry
 from ..config import channel_cfg, is_enabled, save_config
 from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc
 from ..i18n import available_languages, tr
-from ..labels import channel_name
+from ..labels import channel_name, labeled
 from ..pipewire import get_default, list_nodes
 from ..presets import PresetError, export_settings, import_settings
 from ..voicemeeter import VoicemeeterError, import_voicemeeter
@@ -50,6 +50,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cfg, self.engine, self.linker, self.devices = cfg, engine, linker, devices
         self.status_note = ""
         self.restart_requested = False
+        self.tray = None
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QtGui.QIcon(str(ICON_PATH)))
         self.resize(1920, 720)
@@ -92,6 +93,8 @@ class MainWindow(QtWidgets.QMainWindow):
             btn.setFixedHeight(34)
             btn.clicked.connect(slot)
             top.addWidget(btn)
+        top.addSpacing(16)
+        top.addWidget(self.build_monitor_controls())
         top.addStretch(1)
         top.addWidget(self.status)
         root.addLayout(top)
@@ -128,11 +131,21 @@ class MainWindow(QtWidgets.QMainWindow):
             file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu)
             file_menu.addAction(tr("Remove from application menu"), self.remove_from_app_menu)
             file_menu.addSeparator()
-        quit_action = file_menu.addAction(tr("Quit"), QtWidgets.QApplication.quit)
+        self.autostart_action = file_menu.addAction(tr("Start at login"))
+        self.autostart_action.setCheckable(True)
+        self.autostart_action.setChecked(desktop_entry.autostart_enabled())
+        self.autostart_action.toggled.connect(self.set_autostart)
+        file_menu.addSeparator()
+        quit_action = file_menu.addAction(tr("Quit"), self.quit_app)
         quit_action.setShortcut(QtGui.QKeySequence("Ctrl+Q"))
 
         view = self.menuBar().addMenu(tr("&View"))
         view.addAction(tr("Channels …"), self.open_channels)
+        tray_action = view.addAction(tr("Keep running in the tray when closed"))
+        tray_action.setCheckable(True)
+        tray_action.setChecked(self.cfg["close_to_tray"])
+        tray_action.toggled.connect(self.set_close_to_tray)
+        tray_action.setEnabled(QtWidgets.QSystemTrayIcon.isSystemTrayAvailable())
         lang_menu = view.addMenu(tr("Language"))
         group = QtGui.QActionGroup(self)
         for code, label in available_languages().items():
@@ -243,6 +256,96 @@ class MainWindow(QtWidgets.QMainWindow):
             self.restart_requested = True
             QtWidgets.QApplication.quit()
 
+    def build_monitor_controls(self):
+        box = QtWidgets.QFrame()
+        box.setObjectName("monitorBox")
+        h = QtWidgets.QHBoxLayout(box)
+        h.setContentsMargins(10, 2, 10, 2)
+        h.setSpacing(8)
+        label = QtWidgets.QLabel("🎧  " + tr("Listen on"))
+        label.setToolTip(tr("Channels with 🎧 switched on are played on this output so you can hear yourself"))
+        self.monitor_combo = QtWidgets.QComboBox()
+        self.monitor_combo.setFixedHeight(28)
+        self.monitor_combo.setMinimumContentsLength(12)
+        self.monitor_combo.currentIndexChanged.connect(self.on_monitor_bus)
+        self.monitor_slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self.monitor_slider.setRange(-400, 60)
+        self.monitor_slider.setFixedWidth(140)
+        self.monitor_slider.setValue(round(self.cfg["monitor"]["gain_db"] * 10))
+        self.monitor_slider.valueChanged.connect(self.on_monitor_gain)
+        self.monitor_label = QtWidgets.QLabel()
+        self.monitor_label.setObjectName("gain")
+        self.monitor_label.setMinimumWidth(64)
+        self.on_monitor_gain(self.monitor_slider.value())
+        for w in (label, self.monitor_combo, self.monitor_slider, self.monitor_label):
+            h.addWidget(w)
+        return box
+
+    def fill_monitor_combo(self):
+        self.monitor_combo.blockSignals(True)
+        self.monitor_combo.clear()
+        for bus in HW_BUSES:
+            if self.is_enabled(bus):
+                self.monitor_combo.addItem(labeled(self.cfg["buses"][bus], bus), bus)
+        index = self.monitor_combo.findData(self.cfg["monitor"]["bus"])
+        if index < 0 and self.monitor_combo.count():
+            index = 0
+            self.cfg["monitor"]["bus"] = self.monitor_combo.itemData(0)
+        self.monitor_combo.setCurrentIndex(index)
+        self.monitor_combo.blockSignals(False)
+
+    def on_monitor_bus(self, _):
+        bus = self.monitor_combo.currentData()
+        if bus:
+            self.cfg["monitor"]["bus"] = bus
+            for strip in self.strips:
+                strip.sync_monitor_tooltip()
+            self.changed()
+
+    def on_monitor_gain(self, value):
+        self.cfg["monitor"]["gain_db"] = value / 10
+        self.monitor_label.setText(f"{value / 10:+.1f} dB")
+        self.changed()
+
+    def set_autostart(self, on):
+        try:
+            if on:
+                desktop_entry.enable_autostart()
+            else:
+                desktop_entry.disable_autostart()
+        except OSError as e:
+            QtWidgets.QMessageBox.warning(self, APP_NAME, tr("Could not change the autostart: {error}", error=e))
+        enabled = desktop_entry.autostart_enabled()
+        self.autostart_action.blockSignals(True)
+        self.autostart_action.setChecked(enabled)
+        self.autostart_action.blockSignals(False)
+        self.status_note = tr("Starts at login, hidden in the tray") if enabled else tr("No longer starts at login")
+
+    def set_close_to_tray(self, on):
+        self.cfg["close_to_tray"] = on
+        self.schedule_save()
+
+    def show_window(self):
+        self.show()
+        self.setWindowState(self.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
+        self.raise_()
+        self.activateWindow()
+
+    def quit_app(self):
+        QtWidgets.QApplication.quit()
+
+    def closeEvent(self, event):
+        if self.tray is not None and self.cfg["close_to_tray"]:
+            event.ignore()
+            self.hide()
+            if not self.cfg["tray_hint_shown"]:
+                self.cfg["tray_hint_shown"] = True
+                self.schedule_save()
+                self.tray.notify(tr("TuxMeeter keeps running in the tray. Quit it from the tray menu."))
+            return
+        event.accept()
+        QtWidgets.QApplication.quit()
+
     def is_enabled(self, key):
         return is_enabled(self.cfg, key)
 
@@ -294,6 +397,8 @@ class MainWindow(QtWidgets.QMainWindow):
         holder = QtWidgets.QWidget()
         holder.setLayout(row)
         self.scroll.setWidget(holder)
+        if hasattr(self, "monitor_combo"):
+            self.fill_monitor_combo()
         self.update_live()
 
     def open_channels(self):
@@ -410,6 +515,8 @@ class MainWindow(QtWidgets.QMainWindow):
             if strip.is_input:
                 for btn in strip.findChildren(QtWidgets.QPushButton, "route"):
                     btn.setToolTip(f"→ {channel_name(self.cfg['buses'][btn.text()], btn.text())}")
+            strip.sync_monitor_tooltip()
+        self.fill_monitor_combo()
 
     def changed(self, relink=False):
         self.save_timer.start()

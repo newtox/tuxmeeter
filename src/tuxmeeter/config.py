@@ -1,6 +1,6 @@
 import json
 
-from .constants import BAND_DEFAULTS, BUSES, CONFIG_DIR, CONFIG_FILE, DEFAULT_ROUTES, INPUTS, VIRT_INPUTS
+from .constants import BAND_DEFAULTS, BUSES, CONFIG_DIR, CONFIG_FILE, DEFAULT_ROUTES, HW_BUSES, INPUTS, VIRT_INPUTS
 
 BAND_TYPES = ("peak", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch")
 MAX_BANDS = 32
@@ -55,7 +55,8 @@ def normalize_effects(items):
 
 
 def default_channel(key):
-    ch = {"name": "", "enabled": True, "device": "", "gain_db": 0.0, "mute": False, "eq": default_eq(), "effects": []}
+    ch = {"name": "", "enabled": True, "device": "", "gain_db": 0.0, "mute": False, "monitor": False,
+          "eq": default_eq(), "effects": []}
     if key in INPUTS:
         ch["routes"] = list(DEFAULT_ROUTES[key])
     if key in VIRT_INPUTS:
@@ -75,8 +76,9 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 
 
 def default_config():
-    cfg = {"language": "en", "menu_entry_asked": False, "inputs": {k: default_channel(k) for k in INPUTS},
-           "buses": {k: default_channel(k) for k in BUSES}}
+    cfg = {"language": "en", "menu_entry_asked": False, "close_to_tray": True, "tray_hint_shown": False,
+           "monitor": {"bus": "A1", "gain_db": -6.0},
+           "inputs": {k: default_channel(k) for k in INPUTS}, "buses": {k: default_channel(k) for k in BUSES}}
     for key in HIDDEN_BY_DEFAULT:
         channel_cfg(cfg, key)["enabled"] = False
     return cfg
@@ -88,7 +90,14 @@ def merge_config(stored, base=None):
         return cfg
     if isinstance(stored.get("language"), str):
         cfg["language"] = stored["language"]
-    cfg["menu_entry_asked"] = bool(stored.get("menu_entry_asked", cfg["menu_entry_asked"]))
+    for flag in ("menu_entry_asked", "close_to_tray", "tray_hint_shown"):
+        cfg[flag] = bool(stored.get(flag, cfg[flag]))
+    monitor = stored.get("monitor")
+    if isinstance(monitor, dict):
+        if monitor.get("bus") in HW_BUSES:
+            cfg["monitor"]["bus"] = monitor["bus"]
+        if isinstance(monitor.get("gain_db"), int | float):
+            cfg["monitor"]["gain_db"] = min(max(float(monitor["gain_db"]), -60.0), 12.0)
     for group in ("inputs", "buses"):
         saved_group = stored.get(group) if isinstance(stored.get(group), dict) else {}
         for key, ch in cfg[group].items():

@@ -124,6 +124,7 @@ class DspChannel:
         self.fs = fs
         self.peak = [0.0, 0.0]
         self.routes = ()
+        self.pre = np.zeros((2, 0))
         self.eq_state = None
         self.effects = ()
         self.gain_target = 0.0
@@ -172,6 +173,7 @@ class DspChannel:
         state = self.eq_state
         if state is not None:
             x, state.zi = sosfilt(state.sos, x, axis=-1, zi=state.zi)
+        self.pre = x
         target = self.gain_target
         if target != self.gain_cur:
             x = x * np.linspace(self.gain_cur, target, x.shape[1])

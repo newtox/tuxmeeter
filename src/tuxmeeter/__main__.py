@@ -15,6 +15,8 @@ def build_parser():
         description=tr("Voicemeeter-style mixer for PipeWire with virtual inputs, outputs and EQ."),
     )
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    parser.add_argument("--minimized", action="store_true",
+                        help=tr("start hidden in the system tray, e.g. when starting at login"))
     return parser
 
 
