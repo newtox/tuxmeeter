@@ -64,3 +64,34 @@ def test_peak_meter_resets():
     ch.process(sine(440, 512) * 0.5)
     assert ch.take_peak()[0] == pytest.approx(0.5, abs=0.01)
     assert ch.take_peak() == [0.0, 0.0]
+
+
+def test_preamp_shifts_response():
+    eq = default_eq()
+    eq["enabled"] = True
+    eq["preamp"] = -6.0
+    assert dsp.response_db(eq, FS, np.array([1000.0]))[0] == pytest.approx(-6.0, abs=0.01)
+
+
+def test_band_count_change_keeps_running():
+    cfg = default_channel("A1")
+    cfg["eq"]["enabled"] = True
+    ch = dsp.DspChannel(cfg, FS)
+    ch.process(sine(440)[:, :512])
+    cfg["eq"]["bands"] = cfg["eq"]["bands"][:2]
+    ch.refresh_eq()
+    assert ch.process(sine(440)[:, :512]).shape == (2, 512)
+
+
+def test_effect_chain_runs_in_order_and_bypasses():
+    cfg = default_channel("HW1")
+    cfg["effects"] = [{"type": "gain", "enabled": True, "params": {"gain": -6.0}},
+                      {"type": "gain", "enabled": False, "params": {"gain": -20.0}}]
+    ch = dsp.DspChannel(cfg, FS)
+    assert len(ch.effects) == 2
+    out = ch.process(np.ones((2, 512)))
+    assert out[0, -1] == pytest.approx(10 ** (-6 / 20))
+    first = ch.effects[0]
+    cfg["effects"].reverse()
+    ch.refresh_effects()
+    assert ch.effects[1] is first

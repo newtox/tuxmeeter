@@ -2,14 +2,60 @@ import json
 
 from .constants import BAND_DEFAULTS, BUSES, CONFIG_DIR, CONFIG_FILE, DEFAULT_ROUTES, INPUTS, VIRT_INPUTS
 
+BAND_TYPES = ("peak", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch")
+MAX_BANDS = 32
+PRESETS_DIR = CONFIG_DIR / "presets"
+
+
+def new_band(kind="peak", freq=1000.0, gain=0.0, q=1.0, on=True):
+    return {"type": kind, "freq": freq, "gain": gain, "q": q, "on": on}
+
 
 def default_eq():
-    return {"enabled": False, "bands": [
-        {"type": t, "freq": f, "gain": g, "q": q, "on": on} for t, f, g, q, on in BAND_DEFAULTS]}
+    return {"enabled": False, "preamp": 0.0,
+            "bands": [new_band(t, f, g, q, on) for t, f, g, q, on in BAND_DEFAULTS]}
+
+
+def normalize_band(band):
+    if not isinstance(band, dict):
+        return None
+    try:
+        kind = band.get("type", "peak")
+        return {
+            "type": kind if kind in BAND_TYPES else "peak",
+            "freq": min(max(float(band.get("freq", 1000.0)), 10.0), 22000.0),
+            "gain": min(max(float(band.get("gain", 0.0)), -30.0), 30.0),
+            "q": min(max(float(band.get("q", 1.0)), 0.05), 30.0),
+            "on": bool(band.get("on", True)),
+        }
+    except (TypeError, ValueError):
+        return None
+
+
+def normalize_eq(eq, keep_enabled=None):
+    out = default_eq()
+    if not isinstance(eq, dict):
+        return out
+    out["enabled"] = bool(eq.get("enabled", False)) if keep_enabled is None else keep_enabled
+    try:
+        out["preamp"] = min(max(float(eq.get("preamp", 0.0)), -30.0), 30.0)
+    except (TypeError, ValueError):
+        out["preamp"] = 0.0
+    if isinstance(eq.get("bands"), list):
+        out["bands"] = [b for b in map(normalize_band, eq["bands"]) if b][:MAX_BANDS]
+    return out
+
+
+def normalize_effects(items):
+    from .effects import normalize_effect_cfg
+
+    if not isinstance(items, list):
+        return []
+    return [fx for fx in map(normalize_effect_cfg, items) if fx]
 
 
 def default_channel(key):
-    ch = {"name": "", "device": "", "gain_db": 0.0, "mute": False, "eq": default_eq()}
+    ch = {"name": "", "device": "", "gain_db": 0.0, "mute": False, "eq": default_eq(), "effects": []}
     if key in INPUTS:
         ch["routes"] = list(DEFAULT_ROUTES[key])
     if key in VIRT_INPUTS:
@@ -17,31 +63,52 @@ def default_channel(key):
     return ch
 
 
-def load_config():
-    cfg = {"language": "en", "menu_entry_asked": False, "inputs": {k: default_channel(k) for k in INPUTS},
-           "buses": {k: default_channel(k) for k in BUSES}}
-    try:
-        stored = json.loads(CONFIG_FILE.read_text())
-    except (OSError, ValueError):
+def default_config():
+    return {"language": "en", "menu_entry_asked": False, "inputs": {k: default_channel(k) for k in INPUTS},
+            "buses": {k: default_channel(k) for k in BUSES}}
+
+
+def merge_config(stored, base=None):
+    cfg = base or default_config()
+    if not isinstance(stored, dict):
         return cfg
     if isinstance(stored.get("language"), str):
         cfg["language"] = stored["language"]
-    cfg["menu_entry_asked"] = bool(stored.get("menu_entry_asked", False))
+    cfg["menu_entry_asked"] = bool(stored.get("menu_entry_asked", cfg["menu_entry_asked"]))
     for group in ("inputs", "buses"):
+        saved_group = stored.get(group) if isinstance(stored.get(group), dict) else {}
         for key, ch in cfg[group].items():
-            saved = stored.get(group, {}).get(key, {})
+            saved = saved_group.get(key) if isinstance(saved_group.get(key), dict) else {}
             for field, value in saved.items():
                 if field == "eq":
-                    ch["eq"]["enabled"] = bool(value.get("enabled", False))
-                    for band, sb in zip(ch["eq"]["bands"], value.get("bands", []), strict=False):
-                        band.update({k: sb[k] for k in band if k in sb})
-                elif field in ch:
+                    ch["eq"] = normalize_eq(value)
+                elif field == "effects":
+                    ch["effects"] = normalize_effects(value)
+                elif field in ch and isinstance(value, type(ch[field])):
                     ch[field] = value
+                elif field == "gain_db" and isinstance(value, int | float):
+                    ch[field] = float(value)
     return cfg
+
+
+def load_config():
+    try:
+        stored = json.loads(CONFIG_FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        return default_config()
+    return merge_config(stored)
+
+
+def load_language():
+    try:
+        language = json.loads(CONFIG_FILE.read_text("utf-8")).get("language")
+    except (OSError, ValueError, AttributeError):
+        return "en"
+    return language if isinstance(language, str) else "en"
 
 
 def save_config(cfg):
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")
     tmp.replace(CONFIG_FILE)

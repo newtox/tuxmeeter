@@ -4,7 +4,7 @@ import shutil
 import sys
 
 from . import __version__
-from .config import load_config
+from .config import load_language
 from .constants import APP_ID, APP_NAME, LATENCY
 from .i18n import set_language, tr
 
@@ -41,7 +41,7 @@ def main():
     if not sys.platform.startswith("linux"):
         print(tr("{app} only runs on Linux.", app=APP_NAME), file=sys.stderr)
         return 1
-    set_language(load_config()["language"])
+    set_language(load_language())
     build_parser().parse_known_args()
     bootstrap()
     try:
