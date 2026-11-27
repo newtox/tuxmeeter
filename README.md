@@ -1,6 +1,6 @@
 # TuxMeeter
 
-A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs and outputs in PipeWire, so you can route each app and microphone to any combination of headphones, speakers and virtual microphones for Discord, OBS or your game, with an EQ on every channel.
+A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs and outputs in PipeWire, so you can route each app and microphone to any combination of headphones, speakers and virtual microphones for Discord, OBS or your game. Every channel gets a parametric EQ and an effect chain like in EasyEffects.
 
 > **Linux only.** TuxMeeter is built on PipeWire. On Windows, use the original [Voicemeeter](https://vb-audio.com/Voicemeeter/).
 >
@@ -15,7 +15,9 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
 - Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
-- **5-band parametric EQ** on every channel and output (bell, low/high shelf, high-/low-pass) with a frequency response curve
+- **Parametric EQ** with up to 32 bands and preamp on every channel and output (bell, shelves, high-/low-/band-pass, notch) with a frequency response curve
+- **Effect chain** on every channel and output with 24 effects in the style of EasyEffects (compressor, gate, noise reduction, deesser, reverb, pitch …), reorderable and bypassable
+- **Import and export** of EQ presets (TuxMeeter, Equalizer APO / AutoEQ, EasyEffects), effect chains (TuxMeeter, EasyEffects) and the complete mixer settings
 - English and German interface
 
 ## Requirements
@@ -85,6 +87,34 @@ PYTHONPATH=src python3 -m tuxmeeter
 
 TuxMeeter restarts itself through `pw-jack`, so its audio engine runs directly as a PipeWire client.
 
+## Effects
+
+Click **FX** on a channel to open its effect chain. **+ Add effect** opens a searchable list; drag effects to change their order and untick one to bypass it.
+
+| Group | Effects |
+|---|---|
+| Dynamics | Compressor, Expander, Gate, Limiter, Maximizer, Automatic gain control, Deesser, Multiband compressor, Multiband gate |
+| Tone | Filter, Bass enhancer, Bass loudness, Exciter, Crystalizer, Crusher |
+| Time & space | Delay, Reverb, Pitch, Convolver (impulse responses as WAV) |
+| Voice | Noise reduction |
+| Utility | Volume, Stereo tools, Crossfeed, Voice suppressor |
+
+The chain runs before the EQ and the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
+
+![Effects](docs/effects.png)
+
+## Presets
+
+| What | Where | Formats |
+|---|---|---|
+| EQ | **EQ → Import … / Export …** | TuxMeeter (`.json`), Equalizer APO and [AutoEQ](https://github.com/jaakkopasanen/AutoEq) `ParametricEQ.txt`, EasyEffects presets (import) |
+| Effect chain | **FX → Import … / Export …** | TuxMeeter (`.json`), EasyEffects presets (import) |
+| Everything | **File → Import settings … / Export settings …** | TuxMeeter (`.json`) |
+
+Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import an EasyEffects preset, its equalizer goes into the EQ and the supported plugins become effects; plugins without a counterpart are skipped.
+
+![Equalizer](docs/equalizer.png)
+
 ## Typical setup
 
 | Channel | Source | Routing |
@@ -103,12 +133,14 @@ Switch it under *View → Language*. The default language is English; changing i
 ## Files
 
 - Settings: `~/.config/tuxmeeter/config.json`
+- Presets: `~/.config/tuxmeeter/presets`
 - All virtual devices are removed again when TuxMeeter quits
 
 ## Tips
 
 - Buffer: 512 samples at 48 kHz (~10 ms). If you hear crackling, start with `PIPEWIRE_LATENCY=1024/48000 tuxmeeter`
 - Apps only show up in the *Apps …* list while they are playing audio. Once assigned, they stay saved
+- The status bar shows the DSP load. Reverb, convolver and noise reduction are the most demanding effects; if the load gets close to 100 %, raise the buffer as described above
 - Connections you make manually in qpwgraph are kept. TuxMeeter only removes links it created itself
 
 ## Development
@@ -156,6 +188,8 @@ src/tuxmeeter/
 ├── i18n.py         translations
 ├── locales/        translation files (de.json, …)
 ├── dsp.py          EQ filters and channel processing
+├── effects/        effect implementations (dynamics, tone, space, spectral)
+├── presets.py      import/export of EQ presets, effect chains and settings
 ├── engine.py       JACK client and mix engine
 ├── pipewire.py     virtual devices, links and app assignment
 ├── resources/      app icon
@@ -163,6 +197,8 @@ src/tuxmeeter/
     ├── window.py     main window
     ├── strip.py      channel strip
     ├── eq_dialog.py  EQ window
+    ├── effects_dialog.py  effect chain, effect picker and parameters
+    ├── files.py      file dialogs for presets
     ├── widgets.py    fader, level meter, EQ curve
     └── style.py      stylesheet
 ```
