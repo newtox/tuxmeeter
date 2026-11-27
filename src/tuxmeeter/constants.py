@@ -11,13 +11,14 @@ PORT_TAG = "tm_"
 NODE_PREFIX = "tuxmeeter_"
 
 HW_INPUTS = ["HW1", "HW2", "HW3"]
-VIRT_INPUTS = ["V1", "V2", "V3"]
+VIRT_INPUTS = ["V1", "V2", "V3", "V4", "V5"]
 HW_BUSES = ["A1", "A2", "A3", "A4", "A5"]
 VIRT_BUSES = ["B1", "B2", "B3"]
 INPUTS = HW_INPUTS + VIRT_INPUTS
 BUSES = HW_BUSES + VIRT_BUSES
 
-DEFAULT_ROUTES = {"HW1": ["B1", "B2"], "HW2": [], "HW3": [], "V1": ["A1", "B2"], "V2": ["A1", "B2"], "V3": ["A1", "B2"]}
+DEFAULT_ROUTES = {"HW1": ["B1", "B2"], "HW2": [], "HW3": [], "V1": ["A1", "B2"], "V2": ["A1", "B2"], "V3": ["A1", "B2"],
+                  "V4": ["A1", "B2"], "V5": ["A1"]}
 BAND_DEFAULTS = [
     ("highpass", 30, 0.0, 0.707, False),
     ("lowshelf", 120, 0.0, 0.707, True),

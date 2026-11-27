@@ -21,22 +21,22 @@ class Strip(QtWidgets.QFrame):
         self.fx_dialog = None
         self.setObjectName("strip")
         self.setProperty("bus", not self.is_input)
-        self.setFixedWidth(150 if self.is_input else 120)
+        self.setFixedWidth(122 if self.is_input else 98)
         v = QtWidgets.QVBoxLayout(self)
         v.setSpacing(6)
-        if not self.is_input:
-            v.setContentsMargins(6, 9, 6, 9)
+        v.setContentsMargins(5, 9, 5, 9)
 
         self.title = QtWidgets.QLineEdit(channel_name(self.cfg, key))
         self.title.setObjectName("title")
         self.title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.title.editingFinished.connect(self.on_rename)
         self.title.setCursorPosition(0)
+        self.title.setToolTip(channel_name(self.cfg, key))
         self.title.setProperty("bus", not self.is_input)
         v.addWidget(self.title)
 
         virtual = kind in ("virt_in", "virt_bus")
-        sub = QtWidgets.QLabel(f"{key} · {virt_desc(key)}" if virtual else key)
+        sub = QtWidgets.QLabel(virt_desc(key) if virtual else key)
         sub.setObjectName("sub")
         sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         v.addWidget(sub)
@@ -68,7 +68,7 @@ class Strip(QtWidgets.QFrame):
 
         if self.is_input:
             grid = QtWidgets.QGridLayout()
-            grid.setSpacing(3)
+            grid.setSpacing(2)
             for i, bus in enumerate(BUSES):
                 btn = QtWidgets.QPushButton(bus)
                 btn.setObjectName("route")
@@ -174,6 +174,8 @@ class Strip(QtWidgets.QFrame):
         text = self.title.text().strip()
         self.cfg["name"] = "" if text in ("", default_name(self.key)) else text
         self.title.setText(channel_name(self.cfg, self.key))
+        self.title.setToolTip(channel_name(self.cfg, self.key))
+        self.title.setCursorPosition(0)
         self.win.refresh_tooltips()
         for dialog in (self.eq_dialog, self.fx_dialog):
             if dialog is not None:
