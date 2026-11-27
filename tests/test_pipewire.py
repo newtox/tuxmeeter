@@ -43,3 +43,31 @@ def test_virtual_devices_only_for_enabled_channels(monkeypatch):
     devices.set_enabled("V1", False)
     assert "V1" not in devices.modules
     assert ["pactl", "set-default-sink", "alsa_output.speakers"] in calls
+
+
+@pytest.mark.parametrize(("props", "exe", "expected"), [
+    ({"application.name": "Firefox", "application.process.binary": "firefox"}, "", ("firefox", "Firefox")),
+    ({"application.name": "null", "application.process.binary": "null", "application.process.id": "42"},
+     "Cyberpunk2077", ("Cyberpunk2077", "Cyberpunk2077")),
+    ({"application.name": "(null)", "application.process.binary": "wine64-preloader"}, "eldenring",
+     ("eldenring", "eldenring")),
+    ({"application.name": "ALSA plug-in [hl2_linux]", "application.process.binary": "hl2_linux"}, "",
+     ("hl2_linux", "hl2_linux")),
+    ({"application.name": "", "node.name": "Minecraft"}, "", ("Minecraft", "Minecraft")),
+    ({"application.name": "null"}, "", ("", "")),
+])
+def test_identify_app(props, exe, expected):
+    from tuxmeeter.pipewire import identify_app
+
+    assert identify_app(props, lambda _pid: exe) == expected
+
+
+def test_process_name_finds_windows_executable(tmp_path, monkeypatch):
+    from tuxmeeter import pipewire
+
+    proc = tmp_path / "proc" / "7"
+    proc.mkdir(parents=True)
+    (proc / "cmdline").write_bytes(b"Z:\\home\\justin\\Games\\Game.exe\0--fullscreen\0")
+    real_path = pipewire.Path
+    monkeypatch.setattr(pipewire, "Path", lambda p: real_path(str(p).replace("/proc", str(tmp_path / "proc"))))
+    assert pipewire.process_name(7) == "Game"

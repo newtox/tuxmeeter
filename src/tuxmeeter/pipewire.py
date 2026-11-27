@@ -1,6 +1,8 @@
 import json
+import re
 import subprocess
 import threading
+from pathlib import Path
 
 from .config import is_enabled
 from .constants import APP_NAME, BUSES, INPUTS, NODE_PREFIX, PORT_TAG, VIRT_BUSES, VIRT_INPUTS, virt_desc, virt_node
@@ -97,6 +99,51 @@ def list_nodes():
     def by_label(d):
         return d[1].casefold()
     return sorted(sources, key=by_label), sorted(sinks, key=by_label)
+
+
+PLACEHOLDER_NAMES = {"", "null", "(null)", "none", "unknown", "default", "audio stream", "playback",
+                     "sdl application", "openal soft", "alsa plug-in"}
+WRAPPERS = {"wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "wine64-preloader.exe",
+            "python", "python3", "java", "sh", "bash", "pressure-vessel-adverb", "steam-runtime-launcher-service"}
+ALSA_PLUGIN = re.compile(r"^ALSA plug-in \[(.+)\]$")
+
+
+def _clean(value):
+    value = str(value or "").strip()
+    match = ALSA_PLUGIN.match(value)
+    if match:
+        value = match.group(1).strip()
+    return "" if value.casefold() in PLACEHOLDER_NAMES else value
+
+
+def process_name(pid):
+    try:
+        args = Path(f"/proc/{int(pid)}/cmdline").read_bytes().split(b"\0")
+    except (OSError, TypeError, ValueError):
+        return ""
+    parts = [a.decode(errors="ignore").strip() for a in args if a.strip()]
+    for part in parts:
+        base = re.split(r"[\\/]", part)[-1]
+        if base.lower().endswith(".exe") and base.casefold() not in WRAPPERS:
+            return base[:-4]
+    for part in parts:
+        base = re.split(r"[\\/]", part)[-1]
+        if base and base.casefold() not in WRAPPERS and not base.startswith("-"):
+            return base
+    return ""
+
+
+def identify_app(props, lookup=process_name):
+    binary = _clean(props.get("application.process.binary"))
+    name = _clean(props.get("application.name"))
+    exe = ""
+    if not binary or binary.casefold() in WRAPPERS or not name:
+        exe = _clean(lookup(props.get("application.process.id")))
+    if binary.casefold() in WRAPPERS:
+        binary = ""
+    key = binary or exe or name or _clean(props.get("application.id")) or _clean(props.get("node.name")) \
+        or _clean(props.get("media.name"))
+    return key, name or exe or key
 
 
 def split_lr(ports):
@@ -206,11 +253,10 @@ class Linker(threading.Thread):
         streams = []
         for s in json.loads(run(["pactl", "-f", "json", "list", "sink-inputs"]) or "[]"):
             props = s.get("properties") or {}
-            name = props.get("application.name") or ""
-            key = props.get("application.process.binary") or name
-            if not key or name == APP_NAME or key == APP_NAME or "index" not in s:
+            key, name = identify_app(props)
+            if not key or APP_NAME in (key, name) or "index" not in s:
                 continue
-            streams.append((str(s["index"]), key, name or key, sinks.get(str(s.get("sink")), "")))
+            streams.append((str(s["index"]), key, name, sinks.get(str(s.get("sink")), "")))
         return streams
 
     def apply_apps(self):
