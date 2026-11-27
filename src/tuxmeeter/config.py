@@ -71,9 +71,15 @@ def is_enabled(cfg, key):
     return bool(channel_cfg(cfg, key).get("enabled", True))
 
 
+HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
+
+
 def default_config():
-    return {"language": "en", "menu_entry_asked": False, "inputs": {k: default_channel(k) for k in INPUTS},
-            "buses": {k: default_channel(k) for k in BUSES}}
+    cfg = {"language": "en", "menu_entry_asked": False, "inputs": {k: default_channel(k) for k in INPUTS},
+           "buses": {k: default_channel(k) for k in BUSES}}
+    for key in HIDDEN_BY_DEFAULT:
+        channel_cfg(cfg, key)["enabled"] = False
+    return cfg
 
 
 def merge_config(stored, base=None):

@@ -97,7 +97,8 @@ def test_effect_chain_runs_in_order_and_bypasses():
     assert ch.effects[1] is first
 
 
-def test_channels_are_enabled_by_default():
+def test_rarely_used_channels_start_hidden():
     from tuxmeeter.config import default_config, is_enabled
     cfg = default_config()
-    assert all(is_enabled(cfg, k) for k in [*cfg["inputs"], *cfg["buses"]])
+    hidden = [k for k in [*cfg["inputs"], *cfg["buses"]] if not is_enabled(cfg, k)]
+    assert hidden == ["HW3", "A3", "A4", "A5", "B3"]
