@@ -7,6 +7,7 @@ VERSION="$(python3 -c "import re; print(re.search(r'__version__ = \"(.+)\"', ope
 BUILD="$ROOT/build/appimage"
 APPDIR="$BUILD/TuxMeeter-x86_64"
 OUT="$ROOT/dist/TuxMeeter-$VERSION-x86_64.AppImage"
+RNNOISE_VERSION="0.4.6"
 APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 
 if ! python3 -c "import python_appimage" 2>/dev/null; then
@@ -30,6 +31,13 @@ fi
 SITE="$(echo "$APPDIR"/opt/python*/lib/python*/site-packages)"
 PYSIDE="$SITE/PySide6"
 QT="$PYSIDE/Qt"
+
+python3 -m pip download --no-deps --only-binary=:all: --platform manylinux1_x86_64 \
+    -d "$BUILD/rnnoise" "pyrnnoise==$RNNOISE_VERSION"
+mkdir -p "$SITE/tuxmeeter/lib"
+python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); \
+name = next(n for n in z.namelist() if n.endswith('/librnnoise.so')); \
+open(sys.argv[2], 'wb').write(z.read(name))" "$(ls "$BUILD"/rnnoise/pyrnnoise-*.whl)" "$SITE/tuxmeeter/lib/librnnoise.so"
 
 rm -rf "$SITE"/pip "$SITE"/pip-*.dist-info
 rm -rf "$QT/qml" "$QT/metatypes" "$QT/translations" "$QT/libexec"

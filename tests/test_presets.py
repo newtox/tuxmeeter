@@ -87,7 +87,7 @@ def test_easyeffects_effects(tmp_path):
     path = tmp_path / "ee.json"
     path.write_text(json.dumps(EASYEFFECTS))
     chain = presets.import_effects(path)
-    assert [fx["type"] for fx in chain] == ["compressor", "eq", "noise_reduction", "limiter"]
+    assert [fx["type"] for fx in chain] == ["compressor", "eq", "rnnoise", "limiter"]
     comp = chain[0]["params"]
     assert (comp["threshold"], comp["ratio"], comp["knee"], comp["makeup"]) == (-24, 3, 6, 4)
     assert chain[3]["enabled"] is False

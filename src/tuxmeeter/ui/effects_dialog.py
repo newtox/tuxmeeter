@@ -220,7 +220,9 @@ class ParamPanel(QtWidgets.QWidget):
     def show_status(self):
         fx = self.dialog.dsp.effect_for(self.fx_cfg)
         error = getattr(fx, "error", "") if fx is not None else ""
-        self.status.setText(tr("Could not load the file: {error}", error=error) if error else "")
+        if error and fx.kind == "convolver":
+            error = tr("Could not load the file: {error}", error=error)
+        self.status.setText(error)
         self.status.setVisible(bool(error))
 
     def on_reset(self):

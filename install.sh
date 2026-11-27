@@ -35,6 +35,8 @@ if [ ${#pkgs[@]} -gt 0 ]; then
     fi
 fi
 python3 -c "import jack" 2>/dev/null || pw-jack python3 -c "import jack" 2>/dev/null || python3 -m pip install --user JACK-Client
+python3 -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('pyrnnoise') is None)" 2>/dev/null \
+    || python3 -m pip install --user --no-deps pyrnnoise || echo "RNNoise not installed – the voice denoiser stays unavailable."
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR" "$(dirname "$BIN")" "$(dirname "$DESKTOP")"

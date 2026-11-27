@@ -101,10 +101,12 @@ Click **FX** on a channel to open its effect chain. **+ Add effect** opens a sea
 | Dynamics | Compressor, Expander, Gate, Limiter, Maximizer, Automatic gain control, Deesser, Multiband compressor, Multiband gate |
 | Tone | Filter, Bass enhancer, Bass loudness, Exciter, Crystalizer, Crusher |
 | Time & space | Delay, Reverb, Pitch, Convolver (impulse responses as WAV) |
-| Voice | Noise reduction |
+| Voice | Voice denoiser (RNNoise), Noise reduction |
 | Utility | Volume, Stereo tools, Crossfeed, Voice suppressor |
 
-The EQ is part of the chain as its own entry (🎚 Equalizer) – drag it to decide whether it runs before or after the effects, e.g. EQ first and a limiter last like in EasyEffects. Everything runs before the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
+The EQ is part of the chain as its own entry (🎚 Equalizer) – drag it to decide whether it runs before or after the effects, e.g. EQ first and a limiter last like in EasyEffects. Everything runs before the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. **Voice denoiser (RNNoise)** uses the same neural network as EasyEffects and also removes keyboard and mouse clicks; it mutes everything that isn't speech, so put it first in a microphone chain. The AppImage ships RNNoise. With the install script or from source it comes from the `pyrnnoise` package (`pip install --user --no-deps pyrnnoise`); without it the effect shows a hint and lets audio through. **Noise reduction** only removes steady noise like fans or hum.
+
+A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
 
 ![Effects](docs/effects.png)
 
@@ -262,6 +264,8 @@ The new language shows up under *View → Language* automatically.
 This project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA)** License.
 
 - **License**: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The AppImage bundles [RNNoise](https://gitlab.xiph.org/xiph/rnnoise) (BSD-3-Clause, © Xiph.Org Foundation, Jean-Marc Valin) from the `pyrnnoise` package.
 
 ## Contact
 

@@ -1,4 +1,4 @@
-from . import dynamics, space, spectral, tone
+from . import dynamics, rnnoise, space, spectral, tone
 from .base import (
     EQ_SLOT,
     REGISTRY,
@@ -22,6 +22,7 @@ __all__ = [
     "eq_slot",
     "new_effect_cfg",
     "normalize_effect_cfg",
+    "rnnoise",
     "space",
     "spectral",
     "tone",

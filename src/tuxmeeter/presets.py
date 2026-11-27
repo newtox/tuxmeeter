@@ -169,7 +169,7 @@ EE_EFFECTS = {
     "crystalizer": "crystalizer", "crusher": "crusher", "crossfeed": "crossfeed", "delay": "delay",
     "reverb": "reverb", "pitch": "pitch", "filter": "filter", "stereo_tools": "stereo_tools",
     "multiband_compressor": "multiband_compressor", "multiband_gate": "multiband_gate",
-    "rnnoise": "noise_reduction", "deepfilternet": "noise_reduction", "speex": "noise_reduction",
+    "rnnoise": "rnnoise", "deepfilternet": "rnnoise", "speex": "noise_reduction",
     "voice_suppressor": "voice_suppressor",
 }
 EE_PARAM_ALIASES = {
@@ -181,6 +181,7 @@ EE_PARAM_ALIASES = {
     "exciter": {"scope": "freq"},
     "filter": {"frequency": "freq"},
     "pitch": {"cents": "cents"},
+    "rnnoise": {"vad-thres": "vad", "release": "hold"},
 }
 
 
