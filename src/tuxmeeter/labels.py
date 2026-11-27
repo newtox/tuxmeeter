@@ -16,4 +16,5 @@ def channel_name(cfg, key):
 
 def band_types():
     return [(tr("Bell"), "peak"), (tr("Low shelf"), "lowshelf"), (tr("High shelf"), "highshelf"),
-            (tr("High-pass"), "highpass"), (tr("Low-pass"), "lowpass")]
+            (tr("High-pass"), "highpass"), (tr("Low-pass"), "lowpass"), (tr("Band-pass"), "bandpass"),
+            (tr("Notch"), "notch")]

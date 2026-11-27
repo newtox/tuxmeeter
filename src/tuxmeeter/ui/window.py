@@ -9,6 +9,8 @@ from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, VIRT_BUSES, VIRT_INPUTS
 from ..i18n import available_languages, tr
 from ..labels import channel_name
 from ..pipewire import list_nodes
+from ..presets import PresetError, export_settings, import_settings
+from .files import ask_open, ask_save
 from .strip import Strip
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
@@ -95,6 +97,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def build_menu(self):
         file_menu = self.menuBar().addMenu(tr("&File"))
+        file_menu.addAction(tr("Import settings …"), self.import_settings)
+        file_menu.addAction(tr("Export settings …"), self.export_settings)
+        file_menu.addSeparator()
         if os.environ.get("APPIMAGE"):
             file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu)
             file_menu.addAction(tr("Remove from application menu"), self.remove_from_app_menu)
@@ -111,6 +116,37 @@ class MainWindow(QtWidgets.QMainWindow):
             action.setChecked(self.cfg["language"] == code)
             action.triggered.connect(lambda _c=False, c=code: self.set_language(c))
             group.addAction(action)
+
+    def import_settings(self):
+        path = ask_open(self, tr("Import settings"), tr("TuxMeeter settings (*.json);;All files (*)"))
+        if not path:
+            return
+        try:
+            new = import_settings(path)
+        except (OSError, PresetError) as e:
+            QtWidgets.QMessageBox.warning(self, tr("Import settings"), tr("Could not import: {error}", error=e))
+            return
+        answer = QtWidgets.QMessageBox.question(
+            self, tr("Import settings"),
+            tr("This replaces all channels, routing, EQs and effects. TuxMeeter restarts afterwards. Continue?"))
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        new["language"] = self.cfg["language"]
+        new["menu_entry_asked"] = self.cfg["menu_entry_asked"]
+        self.cfg.clear()
+        self.cfg.update(new)
+        save_config(self.cfg)
+        self.restart_requested = True
+        QtWidgets.QApplication.quit()
+
+    def export_settings(self):
+        path = ask_save(self, tr("Export settings"), tr("TuxMeeter settings (*.json)"), "tuxmeeter-settings")
+        if not path:
+            return
+        try:
+            export_settings(self.cfg, path)
+        except OSError as e:
+            QtWidgets.QMessageBox.warning(self, tr("Export settings"), tr("Could not export: {error}", error=e))
 
     def add_to_app_menu(self):
         try:

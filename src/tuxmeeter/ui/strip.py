@@ -4,6 +4,8 @@ from ..constants import BUSES, HW_BUSES, VIRT_BUSES, virt_desc, virt_node
 from ..i18n import tr
 from ..labels import channel_name, default_name
 from ..pipewire import try_run
+from ..presets import effect_name
+from .effects_dialog import EffectsDialog
 from .eq_dialog import EqDialog
 from .widgets import Fader, Meter
 
@@ -16,6 +18,7 @@ class Strip(QtWidgets.QFrame):
         self.cfg = win.cfg["inputs" if self.is_input else "buses"][key]
         self.dsp = (win.engine.inputs if self.is_input else win.engine.buses)[key]
         self.eq_dialog = None
+        self.fx_dialog = None
         self.setObjectName("strip")
         self.setProperty("bus", not self.is_input)
         self.setFixedWidth(150 if self.is_input else 120)
@@ -78,11 +81,20 @@ class Strip(QtWidgets.QFrame):
                 grid.addWidget(btn, row, col)
             v.addLayout(grid)
 
+        tools = QtWidgets.QHBoxLayout()
+        tools.setSpacing(4)
         self.eq_btn = QtWidgets.QPushButton("EQ")
         self.eq_btn.setObjectName("eq")
+        self.eq_btn.setToolTip(tr("Equalizer"))
         self.eq_btn.clicked.connect(self.open_eq)
-        v.addWidget(self.eq_btn)
+        self.fx_btn = QtWidgets.QPushButton("FX")
+        self.fx_btn.setObjectName("fx")
+        self.fx_btn.clicked.connect(self.open_fx)
+        tools.addWidget(self.eq_btn)
+        tools.addWidget(self.fx_btn)
+        v.addLayout(tools)
         self.sync_eq_button()
+        self.sync_fx_button()
 
         mid = QtWidgets.QHBoxLayout()
         mid.addStretch(1)
@@ -163,6 +175,9 @@ class Strip(QtWidgets.QFrame):
         self.cfg["name"] = "" if text in ("", default_name(self.key)) else text
         self.title.setText(channel_name(self.cfg, self.key))
         self.win.refresh_tooltips()
+        for dialog in (self.eq_dialog, self.fx_dialog):
+            if dialog is not None:
+                dialog.retitle()
         self.win.changed()
 
     def on_route(self, bus, on):
@@ -194,10 +209,25 @@ class Strip(QtWidgets.QFrame):
     def open_eq(self):
         if self.eq_dialog is None:
             self.eq_dialog = EqDialog(self)
-        self.eq_dialog.setWindowTitle(tr("EQ – {name} ({key})", name=channel_name(self.cfg, self.key), key=self.key))
         self.eq_dialog.show()
         self.eq_dialog.raise_()
         self.eq_dialog.activateWindow()
+
+    def sync_fx_button(self):
+        active = [fx for fx in self.cfg.get("effects", []) if fx.get("enabled", True)]
+        self.fx_btn.setProperty("active", bool(active))
+        self.fx_btn.setText(f"FX {len(active)}" if active else "FX")
+        self.fx_btn.setToolTip(tr("Effects") if not active else
+                               tr("Effects: {names}", names=", ".join(effect_name(fx["type"]) for fx in active)))
+        self.fx_btn.style().unpolish(self.fx_btn)
+        self.fx_btn.style().polish(self.fx_btn)
+
+    def open_fx(self):
+        if self.fx_dialog is None:
+            self.fx_dialog = EffectsDialog(self)
+        self.fx_dialog.show()
+        self.fx_dialog.raise_()
+        self.fx_dialog.activateWindow()
 
     def tick(self):
         self.meter.push(self.dsp.take_peak())

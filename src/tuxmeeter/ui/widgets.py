@@ -5,6 +5,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..dsp import response_db
 
+GAINLESS = ("highpass", "lowpass", "bandpass", "notch")
+
 
 class Fader(QtWidgets.QSlider):
     def __init__(self, low, high, value, reset=0):
@@ -97,6 +99,6 @@ class EqCurve(QtWidgets.QWidget):
         p.setBrush(color)
         for band in self.eq["bands"]:
             if band.get("on", True):
-                g = 0.0 if band["type"] in ("highpass", "lowpass") else band["gain"]
+                g = self.eq.get("preamp", 0.0) + (0.0 if band["type"] in GAINLESS else band["gain"])
                 p.drawEllipse(QtCore.QPointF(fx(min(max(band["freq"], 20), 20000)), gy(g)), 4, 4)
         p.end()
