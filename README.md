@@ -11,13 +11,14 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 ## Features
 
 - **3 hardware inputs** for microphones and audio interfaces
-- **3 virtual inputs** `TuxMeeter-V1` to `V3` (Desktop, Browser, Music). Assign programs like Firefox or Spotify with **Apps …**; TuxMeeter remembers the assignment and moves the app back every time it starts
+- **5 virtual inputs** `TuxMeeter-V1` to `V5` (Desktop, Browser, Music, Game, Voice chat). Assign programs like Firefox or Spotify with **Apps …**; TuxMeeter remembers the assignment and moves the app back every time it starts
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
 - Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
 - **Parametric EQ** with up to 32 bands and preamp on every channel and output (bell, shelves, high-/low-/band-pass, notch) with a frequency response curve
 - **Effect chain** on every channel and output with 24 effects in the style of EasyEffects (compressor, gate, noise reduction, deesser, reverb, pitch …), reorderable and bypassable
 - **Import and export** of EQ presets (TuxMeeter, Equalizer APO / AutoEQ, EasyEffects), effect chains (TuxMeeter, EasyEffects) and the complete mixer settings
+- **Import of Voicemeeter settings** (Standard, Banana, Potato) to move your Windows setup over
 - English and German interface
 
 ## Requirements
@@ -115,6 +116,21 @@ Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import a
 
 ![Equalizer](docs/equalizer.png)
 
+## Coming from Voicemeeter
+
+In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, open *File → Import Voicemeeter settings …* and pick that `.xml` file. TuxMeeter shows what it will import and restarts afterwards.
+
+| Voicemeeter | TuxMeeter |
+|---|---|
+| Hardware inputs with a device | HW1–HW3, matched to your Linux devices by name |
+| Virtual inputs, and hardware inputs without a device (e.g. a strip called “Spotify”) | V1–V5; a strip named like a program gets that program assigned under **Apps …** |
+| A1–A5, B1–B3 | A1–A5, B1–B3 |
+| Labels, routing, faders, mute, mono | the same |
+| Channel EQ and bus EQ | EQ |
+| Compressor, gate, denoiser, input gain, pitch, karaoke | effects in the channel's FX chain |
+
+Device names differ between Windows and Linux. TuxMeeter matches them by their words (“Headset (Razer Kraken V3 HyperS” finds “Razer Kraken V3 HyperSense”) and lists the ones it couldn't match so you can pick them by hand. Reverb/delay sends, VBAN, MIDI mappings and the recorder are not imported.
+
 ## Typical setup
 
 | Channel | Source | Routing |
@@ -190,6 +206,7 @@ src/tuxmeeter/
 ├── dsp.py          EQ filters and channel processing
 ├── effects/        effect implementations (dynamics, tone, space, spectral)
 ├── presets.py      import/export of EQ presets, effect chains and settings
+├── voicemeeter.py  import of Voicemeeter settings
 ├── engine.py       JACK client and mix engine
 ├── pipewire.py     virtual devices, links and app assignment
 ├── resources/      app icon
