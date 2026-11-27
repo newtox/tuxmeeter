@@ -15,6 +15,8 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
 - Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
+- **Monitoring**: switch on 🎧 on any input or virtual output to hear it on an output of your choice at its own volume
+- **Start at login** hidden in the tray, close to tray, single instance
 - **Hide unused channels**; hidden virtual channels also disappear from the system sound settings
 - **Live status**: which device is the system default, which assigned apps are playing, and an animated device reload that shows what it found
 - **Parametric EQ** with up to 32 bands and preamp on every channel and output (bell, shelves, high-/low-/band-pass, notch) with a frequency response curve
@@ -125,6 +127,19 @@ Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import a
 - **Apps**: below **Apps (n) …** you see the assigned programs; a green dot means the program is playing right now, a grey one means it is assigned but silent.
 - **Reload devices** shows a spinner while it searches and then how many inputs and outputs it found, plus newly connected or removed devices. Hover over the button to see the current default devices.
 
+## Hearing yourself
+
+Every input and every virtual output has a 🎧 button. Channels with 🎧 switched on are played on the output chosen under **🎧 Listen on** in the toolbar, at the volume set next to it. That way you hear your microphone with its EQ and effects, or exactly what Discord gets on B1, without changing the routing.
+
+The monitor signal is taken before the channel fader, so you still hear yourself when you pull the fader down; muting the channel also mutes the monitor.
+
+## Autostart and tray
+
+- *File → Start at login* (also in the tray menu) adds TuxMeeter to your desktop's autostart. It then starts hidden in the tray, and waits for PipeWire if it isn't ready yet.
+- Closing the window keeps TuxMeeter running in the tray; quit it from the tray menu or with *File → Quit*. You can turn that off under *View → Keep running in the tray when closed*.
+- Starting TuxMeeter a second time brings the running window to the front.
+- If you move the AppImage, the autostart entry is updated the next time you start it.
+
 ## Coming from Voicemeeter
 
 In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, open *File → Import Voicemeeter settings …* and pick that `.xml` file. TuxMeeter shows what it will import and restarts afterwards.
@@ -137,6 +152,7 @@ In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, 
 | Labels, routing, faders, mute, mono | the same |
 | Channels without a device or name | hidden (show them under *View → Channels …*) |
 | Channel EQ and bus EQ | EQ |
+| Monitor bus | 🎧 Listen on |
 | Compressor, gate, denoiser, input gain, pitch, karaoke | effects in the channel's FX chain |
 
 Device names differ between Windows and Linux. TuxMeeter matches them by their words (“Headset (Razer Kraken V3 HyperS” finds “Razer Kraken V3 HyperSense”) and lists the ones it couldn't match so you can pick them by hand. Reverb/delay sends, VBAN, MIDI mappings and the recorder are not imported.
@@ -217,7 +233,8 @@ src/tuxmeeter/
 ├── effects/        effect implementations (dynamics, tone, space, spectral)
 ├── presets.py      import/export of EQ presets, effect chains and settings
 ├── voicemeeter.py  import of Voicemeeter settings
-├── engine.py       JACK client and mix engine
+├── engine.py       JACK client
+├── mixer.py        mixing, routing and monitoring
 ├── pipewire.py     virtual devices, links and app assignment
 ├── resources/      app icon
 └── ui/
@@ -227,6 +244,7 @@ src/tuxmeeter/
     ├── eq_dialog.py  EQ window
     ├── effects_dialog.py  effect chain, effect picker and parameters
     ├── files.py      file dialogs for presets
+    ├── tray.py       tray icon
     ├── widgets.py    fader, level meter, EQ curve
     └── style.py      stylesheet
 ```
