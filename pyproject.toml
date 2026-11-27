@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tuxmeeter"
+dynamic = ["version"]
+description = "Voicemeeter-style mixer with virtual inputs, outputs and EQ for PipeWire"
+readme = "README.md"
+license = "CC-BY-NC-SA-4.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Justin", email = "justin.lys26@gmail.com" }]
+requires-python = ">=3.10"
+dependencies = ["PySide6-Essentials", "numpy", "scipy", "JACK-Client"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/newtox/tuxmeeter"
+Issues = "https://github.com/newtox/tuxmeeter/issues"
+
+[project.gui-scripts]
+tuxmeeter = "tuxmeeter.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "tuxmeeter.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tuxmeeter = ["locales/*.json", "resources/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B008"]
