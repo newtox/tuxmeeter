@@ -1,0 +1,203 @@
+from PySide6 import QtCore, QtWidgets
+
+from ..constants import BUSES, HW_BUSES, VIRT_BUSES, virt_desc, virt_node
+from ..i18n import tr
+from ..labels import channel_name, default_name
+from ..pipewire import try_run
+from .eq_dialog import EqDialog
+from .widgets import Fader, Meter
+
+
+class Strip(QtWidgets.QFrame):
+    def __init__(self, win, key, kind):
+        super().__init__()
+        self.win, self.key, self.kind = win, key, kind
+        self.is_input = kind in ("hw_in", "virt_in")
+        self.cfg = win.cfg["inputs" if self.is_input else "buses"][key]
+        self.dsp = (win.engine.inputs if self.is_input else win.engine.buses)[key]
+        self.eq_dialog = None
+        self.setObjectName("strip")
+        self.setProperty("bus", not self.is_input)
+        self.setFixedWidth(150 if self.is_input else 120)
+        v = QtWidgets.QVBoxLayout(self)
+        v.setSpacing(6)
+        if not self.is_input:
+            v.setContentsMargins(6, 9, 6, 9)
+
+        self.title = QtWidgets.QLineEdit(channel_name(self.cfg, key))
+        self.title.setObjectName("title")
+        self.title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.title.editingFinished.connect(self.on_rename)
+        self.title.setCursorPosition(0)
+        self.title.setProperty("bus", not self.is_input)
+        v.addWidget(self.title)
+
+        virtual = kind in ("virt_in", "virt_bus")
+        sub = QtWidgets.QLabel(f"{key} · {virt_desc(key)}" if virtual else key)
+        sub.setObjectName("sub")
+        sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(sub)
+
+        self.combo = None
+        if not virtual:
+            self.combo = QtWidgets.QComboBox()
+            self.combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            self.combo.setMinimumContentsLength(8)
+            self.combo.currentIndexChanged.connect(self.on_device)
+            v.addWidget(self.combo)
+        else:
+            default_btn = QtWidgets.QPushButton(tr("Set as default") if kind == "virt_in" else tr("Default"))
+            default_btn.setToolTip(tr("Make this the system-wide default output") if kind == "virt_in"
+                                   else tr("Make this the system-wide default microphone"))
+            default_btn.clicked.connect(self.on_make_default)
+            v.addWidget(default_btn)
+            if kind == "virt_in":
+                self.apps_btn = QtWidgets.QPushButton(tr("Apps …"))
+                self.apps_btn.setToolTip(tr("Choose the programs that play into this input"))
+                self.apps_btn.clicked.connect(self.open_apps_menu)
+                v.addWidget(self.apps_btn)
+                self.apps_label = QtWidgets.QLabel()
+                self.apps_label.setObjectName("sub")
+                self.apps_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+                self.apps_label.setWordWrap(True)
+                v.addWidget(self.apps_label)
+                self.sync_apps_label()
+
+        if self.is_input:
+            grid = QtWidgets.QGridLayout()
+            grid.setSpacing(3)
+            for i, bus in enumerate(BUSES):
+                btn = QtWidgets.QPushButton(bus)
+                btn.setObjectName("route")
+                btn.setProperty("virt", bus in VIRT_BUSES)
+                btn.setCheckable(True)
+                btn.setChecked(bus in self.cfg["routes"])
+                btn.setToolTip(f"→ {channel_name(win.cfg['buses'][bus], bus)}")
+                btn.toggled.connect(lambda on, b=bus: self.on_route(b, on))
+                row, col = (0, i) if bus in HW_BUSES else (1, i - len(HW_BUSES))
+                grid.addWidget(btn, row, col)
+            v.addLayout(grid)
+
+        self.eq_btn = QtWidgets.QPushButton("EQ")
+        self.eq_btn.setObjectName("eq")
+        self.eq_btn.clicked.connect(self.open_eq)
+        v.addWidget(self.eq_btn)
+        self.sync_eq_button()
+
+        mid = QtWidgets.QHBoxLayout()
+        mid.addStretch(1)
+        self.meter = Meter()
+        self.fader = Fader(-600, 120, round(self.cfg["gain_db"] * 10))
+        self.fader.setMinimumHeight(230)
+        self.fader.valueChanged.connect(self.on_fader)
+        mid.addWidget(self.meter)
+        mid.addSpacing(8)
+        mid.addWidget(self.fader)
+        mid.addStretch(1)
+        v.addLayout(mid, 1)
+
+        self.gain_label = QtWidgets.QLabel()
+        self.gain_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.gain_label.setObjectName("gain")
+        v.addWidget(self.gain_label)
+        self.update_gain_label()
+
+        self.mute = QtWidgets.QPushButton("MUTE")
+        self.mute.setObjectName("mute")
+        self.mute.setCheckable(True)
+        self.mute.setChecked(self.cfg["mute"])
+        self.mute.toggled.connect(self.on_mute)
+        v.addWidget(self.mute)
+
+    def sync_apps_label(self):
+        running = self.win.linker.running_apps
+        names = [running.get(a, a) for a in self.cfg["apps"]]
+        self.apps_label.setText(", ".join(names) if names else tr("no apps assigned"))
+
+    def open_apps_menu(self):
+        menu = QtWidgets.QMenu(self)
+        running = dict(self.win.linker.running_apps)
+        keys = sorted(set(running) | set(self.cfg["apps"]), key=lambda k: running.get(k, k).casefold())
+        if not keys:
+            empty = menu.addAction(tr("No app is playing audio right now"))
+            empty.setEnabled(False)
+        for key in keys:
+            owner = self.win.app_owner(key)
+            label = running.get(key, key)
+            if key not in running:
+                label = tr("{name}  (not running)", name=label)
+            if owner and owner != self.key:
+                label += f"  → {owner}"
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(owner == self.key)
+            action.toggled.connect(lambda on, k=key: self.win.assign_app(k, self.key if on else None))
+        menu.exec(self.apps_btn.mapToGlobal(QtCore.QPoint(0, self.apps_btn.height())))
+
+    def set_devices(self, devices):
+        if self.combo is None:
+            return
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        self.combo.addItem(tr("no device"), "")
+        for name, desc in devices:
+            self.combo.addItem(desc, name)
+            self.combo.setItemData(self.combo.count() - 1, name, QtCore.Qt.ItemDataRole.ToolTipRole)
+        current = self.cfg["device"]
+        if current and self.combo.findData(current) < 0:
+            self.combo.addItem(tr("{device} (not connected)", device=current), current)
+        self.combo.setCurrentIndex(max(self.combo.findData(current), 0))
+        self.combo.blockSignals(False)
+
+    def on_device(self, _):
+        self.cfg["device"] = self.combo.currentData() or ""
+        self.win.changed(relink=True)
+
+    def on_make_default(self):
+        kind = "sink" if self.kind == "virt_in" else "source"
+        if try_run(["pactl", f"set-default-{kind}", virt_node(self.key)]):
+            self.win.status_note = tr("{device} is now the default", device=virt_desc(self.key))
+
+    def on_rename(self):
+        text = self.title.text().strip()
+        self.cfg["name"] = "" if text in ("", default_name(self.key)) else text
+        self.title.setText(channel_name(self.cfg, self.key))
+        self.win.refresh_tooltips()
+        self.win.changed()
+
+    def on_route(self, bus, on):
+        routes = [b for b in self.cfg["routes"] if b != bus] + ([bus] if on else [])
+        self.cfg["routes"] = [b for b in BUSES if b in routes]
+        self.win.engine.refresh_routes(self.key)
+        self.win.changed()
+
+    def on_fader(self, value):
+        self.cfg["gain_db"] = value / 10
+        self.dsp.refresh_gain()
+        self.update_gain_label()
+        self.win.changed()
+
+    def on_mute(self, on):
+        self.cfg["mute"] = on
+        self.dsp.refresh_gain()
+        self.win.changed()
+
+    def update_gain_label(self):
+        db = self.cfg["gain_db"]
+        self.gain_label.setText("−∞" if db <= -60 else f"{db:+.1f} dB")
+
+    def sync_eq_button(self):
+        self.eq_btn.setProperty("active", bool(self.cfg["eq"]["enabled"]))
+        self.eq_btn.style().unpolish(self.eq_btn)
+        self.eq_btn.style().polish(self.eq_btn)
+
+    def open_eq(self):
+        if self.eq_dialog is None:
+            self.eq_dialog = EqDialog(self)
+        self.eq_dialog.setWindowTitle(tr("EQ – {name} ({key})", name=channel_name(self.cfg, self.key), key=self.key))
+        self.eq_dialog.show()
+        self.eq_dialog.raise_()
+        self.eq_dialog.activateWindow()
+
+    def tick(self):
+        self.meter.push(self.dsp.take_peak())
