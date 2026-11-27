@@ -36,23 +36,27 @@ class Meter(QtWidgets.QWidget):
 
     def paintEvent(self, _):
         p = QtGui.QPainter(self)
-        r = self.rect()
-        p.fillRect(r, QtGui.QColor("#101216"))
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        r = QtCore.QRectF(self.rect())
+        p.setPen(QtCore.Qt.PenStyle.NoPen)
+        p.setBrush(QtGui.QColor("#13141a"))
+        p.drawRoundedRect(r, 4, 4)
         span = self.TOP - self.FLOOR
-        w = (r.width() - 3) // 2
+        w = (r.width() - 3) / 2
         grad = QtGui.QLinearGradient(0, r.height(), 0, 0)
-        grad.setColorAt(0.0, QtGui.QColor("#2fb67c"))
+        grad.setColorAt(0.0, QtGui.QColor("#2fd08a"))
         grad.setColorAt(0.72, QtGui.QColor("#9ed34a"))
-        grad.setColorAt(0.84, QtGui.QColor("#f5c542"))
-        grad.setColorAt(0.92, QtGui.QColor("#e5484d"))
-        brush = QtGui.QBrush(grad)
+        grad.setColorAt(0.84, QtGui.QColor("#ffb547"))
+        grad.setColorAt(0.92, QtGui.QColor("#ef4b5c"))
+        p.setBrush(QtGui.QBrush(grad))
         for i, lv in enumerate(self.levels):
             frac = (min(max(lv, self.FLOOR), self.TOP) - self.FLOOR) / span
-            h = int(frac * r.height())
-            p.fillRect(1 + i * (w + 1), r.height() - h, w, h, brush)
-        y0 = int(r.height() * (self.TOP / span))
-        p.setPen(QtGui.QColor("#6b7080"))
-        p.drawLine(0, y0, r.width(), y0)
+            h = frac * (r.height() - 2)
+            if h > 0.5:
+                p.drawRoundedRect(QtCore.QRectF(1 + i * (w + 1), r.height() - 1 - h, w, h), 2, 2)
+        y0 = r.height() * (self.TOP / span)
+        p.setPen(QtGui.QColor("#5a5d78"))
+        p.drawLine(QtCore.QPointF(0, y0), QtCore.QPointF(r.width(), y0))
         p.end()
 
 
@@ -68,7 +72,7 @@ class EqCurve(QtWidgets.QWidget):
     def paintEvent(self, _):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QtGui.QColor("#14161b"))
+        p.fillRect(self.rect(), QtGui.QColor("#1f2029"))
         r = QtCore.QRectF(self.rect()).adjusted(34, 10, -10, -20)
         def fx(f):
             return r.left() + math.log10(f / 20) / 3 * r.width()
@@ -93,7 +97,7 @@ class EqCurve(QtWidgets.QWidget):
         for i, (f, db) in enumerate(zip(self.freqs, resp, strict=True)):
             pt = QtCore.QPointF(fx(f), gy(db))
             path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        color = QtGui.QColor("#3d7eff" if self.eq["enabled"] else "#6b7080")
+        color = QtGui.QColor("#8b6cff" if self.eq["enabled"] else "#6b7080")
         p.setPen(QtGui.QPen(color, 2))
         p.drawPath(path)
         p.setBrush(color)

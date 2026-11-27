@@ -1,4 +1,5 @@
 import html
+import re
 
 from PySide6 import QtCore, QtWidgets
 
@@ -10,6 +11,18 @@ from ..presets import effect_name
 from .effects_dialog import EffectsDialog
 from .eq_dialog import EqDialog
 from .widgets import Fader, Meter
+
+ROUTE_SIZE = 24
+ROUTE_SPACING = 3
+BUTTON_HEIGHT = 28
+STRIP_WIDTH = 5 * ROUTE_SIZE + 4 * ROUTE_SPACING + 16
+BUS_WIDTH = 112
+DEVICE_SUFFIXES = re.compile(
+    r"\s+(Analog|Digital|Pro|Multichannel)?\s*(Stereo|Mono|Surround [0-9.]+)(\s*\(.*\))?$|\s+Mono$", re.IGNORECASE)
+
+
+def short_device(desc):
+    return DEVICE_SUFFIXES.sub("", desc).strip() or desc
 
 
 class Strip(QtWidgets.QFrame):
@@ -23,10 +36,11 @@ class Strip(QtWidgets.QFrame):
         self.fx_dialog = None
         self.setObjectName("strip")
         self.setProperty("bus", not self.is_input)
-        self.setFixedWidth(122 if self.is_input else 98)
+        self.setProperty("section", kind)
+        self.setFixedWidth(STRIP_WIDTH if self.is_input else BUS_WIDTH)
         v = QtWidgets.QVBoxLayout(self)
         v.setSpacing(6)
-        v.setContentsMargins(5, 9, 5, 9)
+        v.setContentsMargins(7, 10, 7, 10)
 
         self.title = QtWidgets.QLineEdit(channel_name(self.cfg, key))
         self.title.setObjectName("title")
@@ -47,30 +61,35 @@ class Strip(QtWidgets.QFrame):
         if not virtual:
             self.combo = QtWidgets.QComboBox()
             self.combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            self.combo.setMinimumContentsLength(8)
+            self.combo.setMinimumContentsLength(6)
+            self.combo.setFixedHeight(BUTTON_HEIGHT)
             self.combo.currentIndexChanged.connect(self.on_device)
             v.addWidget(self.combo)
         else:
             self.default_btn = QtWidgets.QPushButton(tr("Set as default"))
             self.default_btn.setObjectName("default")
+            self.default_btn.setFixedHeight(BUTTON_HEIGHT)
             self.default_btn.clicked.connect(self.on_make_default)
             v.addWidget(self.default_btn)
             self.show_default(False)
             if kind == "virt_in":
                 self.apps_btn = QtWidgets.QPushButton(tr("Apps …"))
                 self.apps_btn.setToolTip(tr("Choose the programs that play into this input"))
+                self.apps_btn.setFixedHeight(BUTTON_HEIGHT)
                 self.apps_btn.clicked.connect(self.open_apps_menu)
                 v.addWidget(self.apps_btn)
                 self.apps_label = QtWidgets.QLabel()
                 self.apps_label.setObjectName("sub")
                 self.apps_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
                 self.apps_label.setWordWrap(True)
+                self.apps_label.setFixedHeight(30)
                 v.addWidget(self.apps_label)
                 self.sync_apps_label()
 
         if self.is_input:
             grid = QtWidgets.QGridLayout()
-            grid.setSpacing(2)
+            grid.setSpacing(ROUTE_SPACING)
+            grid.setAlignment(QtCore.Qt.AlignmentFlag.AlignHCenter)
             positions = {}
             for bus in BUSES:
                 if not win.is_enabled(bus):
@@ -80,6 +99,7 @@ class Strip(QtWidgets.QFrame):
             for bus, (row, col) in positions.items():
                 btn = QtWidgets.QPushButton(bus)
                 btn.setObjectName("route")
+                btn.setFixedSize(ROUTE_SIZE, ROUTE_SIZE)
                 btn.setProperty("virt", bus in VIRT_BUSES)
                 btn.setCheckable(True)
                 btn.setChecked(bus in self.cfg["routes"])
@@ -92,13 +112,15 @@ class Strip(QtWidgets.QFrame):
         tools.setSpacing(4)
         self.eq_btn = QtWidgets.QPushButton("EQ")
         self.eq_btn.setObjectName("eq")
+        self.eq_btn.setFixedHeight(BUTTON_HEIGHT)
         self.eq_btn.setToolTip(tr("Equalizer"))
         self.eq_btn.clicked.connect(self.open_eq)
         self.fx_btn = QtWidgets.QPushButton("FX")
         self.fx_btn.setObjectName("fx")
+        self.fx_btn.setFixedHeight(BUTTON_HEIGHT)
         self.fx_btn.clicked.connect(self.open_fx)
-        tools.addWidget(self.eq_btn)
-        tools.addWidget(self.fx_btn)
+        tools.addWidget(self.eq_btn, 1)
+        tools.addWidget(self.fx_btn, 1)
         v.addLayout(tools)
         self.sync_eq_button()
         self.sync_fx_button()
@@ -123,6 +145,7 @@ class Strip(QtWidgets.QFrame):
 
         self.mute = QtWidgets.QPushButton("MUTE")
         self.mute.setObjectName("mute")
+        self.mute.setFixedHeight(BUTTON_HEIGHT + 2)
         self.mute.setCheckable(True)
         self.mute.setChecked(self.cfg["mute"])
         self.mute.toggled.connect(self.on_mute)
@@ -170,7 +193,7 @@ class Strip(QtWidgets.QFrame):
         device = self.cfg["device"]
         is_default = bool(device) and defaults.get(kind) == device
         if is_default:
-            text = f"{self.key} · ★ {tr('System default')}" if self.is_input else f"★ {tr('Default')}"
+            text = f"{self.key} · ★ {tr('Default')}" if self.is_input else f"★ {tr('Default')}"
         else:
             text = self.key
         self.sub.setText(text)
@@ -214,16 +237,23 @@ class Strip(QtWidgets.QFrame):
         self.combo.clear()
         self.combo.addItem(tr("no device"), "")
         for name, desc in devices:
-            self.combo.addItem(desc, name)
-            self.combo.setItemData(self.combo.count() - 1, name, QtCore.Qt.ItemDataRole.ToolTipRole)
+            self.combo.addItem(short_device(desc), name)
+            self.combo.setItemData(self.combo.count() - 1, f"{desc}\n{name}", QtCore.Qt.ItemDataRole.ToolTipRole)
         current = self.cfg["device"]
         if current and self.combo.findData(current) < 0:
             self.combo.addItem(tr("{device} (not connected)", device=current), current)
         self.combo.setCurrentIndex(max(self.combo.findData(current), 0))
+        self.combo.view().setMinimumWidth(340)
         self.combo.blockSignals(False)
+        self.sync_combo_tooltip()
+
+    def sync_combo_tooltip(self):
+        tip = self.combo.itemData(self.combo.currentIndex(), QtCore.Qt.ItemDataRole.ToolTipRole)
+        self.combo.setToolTip(tip or self.combo.currentText())
 
     def on_device(self, _):
         self.cfg["device"] = self.combo.currentData() or ""
+        self.sync_combo_tooltip()
         self.win.changed(relink=True)
 
     def on_make_default(self):

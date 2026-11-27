@@ -185,7 +185,6 @@
   "Stereo width": "Stereobreite",
   "Stream": "Stream",
   "Swap left/right": "Links/rechts tauschen",
-  "System default": "Systemstandard",
   "Target level": "Zielpegel",
   "The audio engine could not start:\n{error}\n\nIs pipewire-jack installed?": "Audio-Engine konnte nicht starten:\n{error}\n\nIst pipewire-jack installiert?",
   "The file contains no supported effects.": "Die Datei enthält keine unterstützten Effekte.",

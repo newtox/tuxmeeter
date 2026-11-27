@@ -30,7 +30,7 @@ version = { attr = "tuxmeeter.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-tuxmeeter = ["locales/*.json", "resources/*.png"]
+tuxmeeter = ["locales/*.json", "resources/*.png", "resources/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

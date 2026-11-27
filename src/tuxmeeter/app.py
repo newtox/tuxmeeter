@@ -12,7 +12,7 @@ from .constants import APP_ID, APP_NAME, RUNTIME_DIR
 from .engine import Engine
 from .i18n import tr
 from .pipewire import Linker, VirtualDevices
-from .ui.style import STYLE
+from .ui.style import apply_theme
 from .ui.window import MainWindow
 
 
@@ -32,8 +32,7 @@ def run(argv):
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName(APP_ID)
     app.setApplicationVersion(__version__)
-    app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
+    apply_theme(app)
 
     def fail(text):
         QtWidgets.QMessageBox.critical(None, APP_NAME, text)

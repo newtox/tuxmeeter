@@ -15,8 +15,11 @@ from ..voicemeeter import VoicemeeterError, import_voicemeeter
 from .channels_dialog import ChannelsDialog
 from .files import ask_open, ask_save
 from .strip import Strip
+from .style import SECTION_COLORS
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
+RELOAD_ICON = "🔄  "
+SECTION_ICONS = {"hw_in": "🎤", "virt_in": "💻", "hw_bus": "🔊", "virt_bus": "🎙"}
 
 
 class DeviceScan(QtCore.QObject):
@@ -59,10 +62,14 @@ class MainWindow(QtWidgets.QMainWindow):
         central = QtWidgets.QWidget()
         self.setCentralWidget(central)
         root = QtWidgets.QVBoxLayout(central)
+        root.setContentsMargins(12, 8, 12, 8)
+        root.setSpacing(10)
 
         top = QtWidgets.QHBoxLayout()
-        self.reload_btn = QtWidgets.QPushButton(tr("Reload devices"))
+        top.setSpacing(8)
+        self.reload_btn = QtWidgets.QPushButton(RELOAD_ICON + tr("Reload devices"))
         self.reload_btn.setObjectName("reload")
+        self.reload_btn.setFixedHeight(34)
         self.reload_btn.clicked.connect(self.refresh_devices)
         self.reload_btn.setMinimumWidth(240)
         self.scan = DeviceScan()
@@ -78,6 +85,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status = QtWidgets.QLabel()
         self.status.setObjectName("sub")
         top.addWidget(self.reload_btn)
+        for text, slot in (("🎚  " + tr("Channels …"), self.open_channels),
+                           ("📥  " + tr("Import Voicemeeter settings …"), self.import_voicemeeter)):
+            btn = QtWidgets.QPushButton(text)
+            btn.setObjectName("tool")
+            btn.setFixedHeight(34)
+            btn.clicked.connect(slot)
+            top.addWidget(btn)
         top.addStretch(1)
         top.addWidget(self.status)
         root.addLayout(top)
@@ -239,7 +253,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     dialog.close()
                     dialog.deleteLater()
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(5)
+        row.setSpacing(10)
         self.strips = []
         sections = [
             (tr("HARDWARE INPUTS"), HW_INPUTS, "hw_in"),
@@ -259,10 +273,12 @@ class MainWindow(QtWidgets.QMainWindow):
                 row.addWidget(sep)
             first = False
             col = QtWidgets.QVBoxLayout()
-            label = QtWidgets.QLabel(title)
+            label = QtWidgets.QLabel(f"{SECTION_ICONS[kind]}  {title}")
             label.setObjectName("section")
+            label.setStyleSheet(f"color: {SECTION_COLORS[kind]};")
             col.addWidget(label)
             strips_row = QtWidgets.QHBoxLayout()
+            strips_row.setSpacing(8)
             for key in keys:
                 strip = Strip(self, key, kind)
                 strip.set_devices(self.sources if kind == "hw_in" else self.sinks)
@@ -361,7 +377,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reset_timer.start()
 
     def reset_reload_button(self):
-        self.reload_btn.setText(tr("Reload devices"))
+        self.reload_btn.setText(RELOAD_ICON + tr("Reload devices"))
         self.set_reload_state("")
 
     def update_live(self):

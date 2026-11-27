@@ -79,7 +79,7 @@ class EqDialog(QtWidgets.QDialog):
 
     def band_box(self, i, band):
         box = QtWidgets.QGroupBox(tr("Band {n}", n=i + 1))
-        box.setFixedWidth(128)
+        box.setFixedWidth(140)
         v = QtWidgets.QVBoxLayout(box)
         head = QtWidgets.QHBoxLayout()
         on = QtWidgets.QCheckBox(tr("on"))
