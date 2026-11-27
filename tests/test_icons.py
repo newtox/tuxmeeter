@@ -3,7 +3,7 @@ import os
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 from tuxmeeter.ui import icons  # noqa: E402
 from tuxmeeter.ui.style import COLORS, THEMES, apply_theme  # noqa: E402
