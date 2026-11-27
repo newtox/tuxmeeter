@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import desktop_entry
-from ..config import channel_cfg, is_enabled, save_config
+from ..config import BUFFER_SIZES, channel_cfg, is_enabled, save_config
 from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc
 from ..i18n import available_languages, tr
 from ..labels import channel_name, labeled
@@ -146,6 +146,16 @@ class MainWindow(QtWidgets.QMainWindow):
         tray_action.setChecked(self.cfg["close_to_tray"])
         tray_action.toggled.connect(self.set_close_to_tray)
         tray_action.setEnabled(QtWidgets.QSystemTrayIcon.isSystemTrayAvailable())
+        buffer_menu = view.addMenu(tr("Buffer size"))
+        buffer_group = QtGui.QActionGroup(self)
+        for size in BUFFER_SIZES:
+            label = tr("Automatic (set by other apps)") if not size else tr(
+                "{n} samples (~{ms} ms)", n=size, ms=round(size / 48))
+            action = buffer_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(self.cfg["buffer"] == size)
+            action.triggered.connect(lambda _c=False, s=size: self.set_buffer(s))
+            buffer_group.addAction(action)
         lang_menu = view.addMenu(tr("Language"))
         group = QtGui.QActionGroup(self)
         for code, label in available_languages().items():
@@ -244,6 +254,17 @@ class MainWindow(QtWidgets.QMainWindow):
         answer = QtWidgets.QMessageBox.question(self, APP_NAME, tr("Add {app} to your application menu?", app=APP_NAME))
         if answer == QtWidgets.QMessageBox.StandardButton.Yes:
             self.add_to_app_menu()
+
+    def set_buffer(self, size):
+        if size == self.cfg["buffer"]:
+            return
+        self.cfg["buffer"] = size
+        save_config(self.cfg)
+        answer = QtWidgets.QMessageBox.question(
+            self, APP_NAME, tr("The buffer size changes after a restart. Restart now?"))
+        if answer == QtWidgets.QMessageBox.StandardButton.Yes:
+            self.restart_requested = True
+            QtWidgets.QApplication.quit()
 
     def set_language(self, code):
         if code == self.cfg["language"]:

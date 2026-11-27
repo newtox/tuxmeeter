@@ -133,3 +133,19 @@ def test_normalize_clamps_and_drops_unknown():
     assert cfg["params"]["ratio"] == 20
     assert cfg["params"]["threshold"] == -18
     assert "extra" not in cfg["params"]
+
+
+@pytest.mark.parametrize("block", [64, 256, 1024])
+def test_limiter_is_smooth_and_never_over(block):
+    t = np.arange(FS * 2) / FS
+    signal = np.array([1.8 * np.sin(2 * np.pi * 60 * t) + 0.3 * np.sin(2 * np.pi * 3000 * t)] * 2)
+    cfg = new_effect_cfg("limiter")
+    cfg["params"]["ceiling"] = -1.5
+    fx = create_effect(cfg, FS)
+    out = np.concatenate([fx.process(signal[:, i:i + block]) for i in range(0, signal.shape[1], block)], axis=1)
+    assert np.max(np.abs(out)) <= 10 ** (-1.5 / 20) + 1e-9
+    seg = out[0, FS:]
+    spectrum = np.abs(np.fft.rfft(seg * np.hanning(seg.size))) ** 2
+    freqs = np.fft.rfftfreq(seg.size, 1 / FS)
+    splatter = spectrum[(freqs > 6000) & (freqs < 20000)].sum() / spectrum.sum()
+    assert 10 * np.log10(splatter) < -80

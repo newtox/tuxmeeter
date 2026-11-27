@@ -102,3 +102,25 @@ def test_rarely_used_channels_start_hidden():
     cfg = default_config()
     hidden = [k for k in [*cfg["inputs"], *cfg["buses"]] if not is_enabled(cfg, k)]
     assert hidden == ["HW3", "A3", "A4", "A5", "B3"]
+
+
+def test_eq_slot_sets_position_in_chain():
+    cfg = default_channel("V4")
+    cfg["eq"]["enabled"] = True
+    cfg["eq"]["preamp"] = 12.0
+    cfg["effects"] = [{"type": "eq"}, {"type": "limiter", "enabled": True,
+                                       "params": {"ceiling": -1.5, "lookahead": 2, "release": 100}}]
+    ch = dsp.DspChannel(cfg, FS)
+    out = np.concatenate([ch.process(block) for block in np.split(sine(1000), 100, axis=1)], axis=1)
+    assert np.max(np.abs(out)) <= 10 ** (-1.5 / 20) + 1e-9
+    cfg["effects"].reverse()
+    ch.refresh_effects()
+    out = np.concatenate([ch.process(block) for block in np.split(sine(1000), 100, axis=1)], axis=1)
+    assert np.max(np.abs(out)) > 1.0
+
+
+def test_no_eq_slot_means_eq_after_effects():
+    cfg = default_channel("HW1")
+    cfg["effects"] = [{"type": "gain", "enabled": True, "params": {"gain": -6.0}}]
+    ch = dsp.DspChannel(cfg, FS)
+    assert ch.chain[-1] is dsp.EQ_STEP

@@ -157,6 +157,14 @@ class EqDialog(QtWidgets.QDialog):
     def on_enabled(self, on):
         self.eq["enabled"] = on
         self.changed()
+        if self.strip.fx_dialog is not None:
+            self.strip.fx_dialog.sync_eq_item()
+
+    def sync_enabled(self):
+        self.enabled.blockSignals(True)
+        self.enabled.setChecked(self.eq["enabled"])
+        self.enabled.blockSignals(False)
+        self.curve.update()
 
     def on_preamp(self, value):
         self.eq["preamp"] = value

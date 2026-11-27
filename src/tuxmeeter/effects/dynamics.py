@@ -1,4 +1,5 @@
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 
 from ..dsp import Filter, biquad
 from ..i18n import tr
@@ -110,30 +111,52 @@ class Limiter(Effect):
     params = (
         num("input", tr("Input gain"), -24, 24, 0, "dB"),
         num("ceiling", tr("Ceiling"), -24, 0, -1, "dB"),
+        num("lookahead", tr("Lookahead"), 1, 20, 5, "ms"),
         release(80),
     )
 
     def reset(self):
+        self.size = 0
         self.gain = 1.0
+
+    def prepare(self, size):
+        self.size = size
+        self.x_hist = np.zeros((2, size - 1))
+        self.req_hist = np.ones(size - 1)
+        self.min_hist = np.ones(size - 1)
 
     def process(self, x):
         p = self.p
         n = x.shape[-1]
         if not n:
             return x
+        size = max(1, int(p["lookahead"] * 1e-3 * self.fs))
+        if size != self.size:
+            self.prepare(size)
         ceiling = db_to_lin(p["ceiling"])
         x = x * db_to_lin(p["input"])
-        peak = float(np.max(np.abs(x)))
-        needed = min(1.0, ceiling / peak) if peak > 0 else 1.0
-        c = np.exp(-n / (max(p["release"], 1) * 1e-3 * self.fs))
-        released = 1.0 + (self.gain - 1.0) * c
-        target = min(needed, released)
-        if target < self.gain:
-            y = x * target
-        else:
-            y = x * np.linspace(self.gain, target, n)
-        self.gain = target
-        return np.clip(y, -ceiling, ceiling)
+        peak = np.max(np.abs(x), axis=0)
+        required = np.minimum(1.0, ceiling / np.maximum(peak, 1e-12))
+        req = np.concatenate([self.req_hist, required])
+        window_min = sliding_window_view(req, size).min(axis=1)
+        mins = np.concatenate([self.min_hist, window_min])
+        sums = np.cumsum(np.concatenate([[0.0], mins]))
+        smooth = (sums[size:] - sums[:-size]) / size
+        if size > 1:
+            self.req_hist = req[-(size - 1):]
+            self.min_hist = mins[-(size - 1):]
+        coef = 1 - np.exp(-1 / (max(p["release"], 1) * 1e-3 * self.fs))
+        gain = np.empty(n)
+        g = self.gain
+        for i, target in enumerate(smooth.tolist()):
+            g = target if target < g else g + (target - g) * coef
+            gain[i] = g
+        self.gain = g
+        joined = np.concatenate([self.x_hist, x], axis=1)
+        delayed = joined[:, :n]
+        if size > 1:
+            self.x_hist = joined[:, n:]
+        return np.clip(delayed * gain, -ceiling, ceiling)
 
 
 @register
@@ -143,6 +166,7 @@ class Maximizer(Limiter):
     params = (
         num("input", tr("Threshold"), 0, 24, 6, "dB"),
         num("ceiling", tr("Ceiling"), -12, 0, -0.5, "dB"),
+        num("lookahead", tr("Lookahead"), 1, 20, 5, "ms"),
         release(40),
     )
 

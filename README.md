@@ -104,7 +104,7 @@ Click **FX** on a channel to open its effect chain. **+ Add effect** opens a sea
 | Voice | Noise reduction |
 | Utility | Volume, Stereo tools, Crossfeed, Voice suppressor |
 
-The chain runs before the EQ and the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
+The EQ is part of the chain as its own entry (🎚 Equalizer) – drag it to decide whether it runs before or after the effects, e.g. EQ first and a limiter last like in EasyEffects. Everything runs before the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
 
 ![Effects](docs/effects.png)
 
@@ -180,7 +180,7 @@ Switch it under *View → Language*. The default language is English; changing i
 
 ## Tips
 
-- Buffer: 512 samples at 48 kHz (~10 ms). If you hear crackling, start with `PIPEWIRE_LATENCY=1024/48000 tuxmeeter`
+- Buffer: TuxMeeter runs the audio graph at 512 samples (~10 ms) by default, because its effects are computed in Python. If you hear crackling and the Xruns counter in the status bar goes up, pick a larger size under *View → Buffer size*; *Automatic* lets other apps choose (lower latency, but more likely to crackle)
 - Apps only show up in the *Apps …* list while they are playing audio. Once assigned, they stay saved
 - The status bar shows the DSP load. Reverb, convolver and noise reduction are the most demanding effects; if the load gets close to 100 %, raise the buffer as described above
 - Connections you make manually in qpwgraph are kept. TuxMeeter only removes links it created itself

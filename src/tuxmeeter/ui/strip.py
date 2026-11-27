@@ -340,7 +340,7 @@ class Strip(QtWidgets.QFrame):
         self.eq_dialog.activateWindow()
 
     def sync_fx_button(self):
-        active = [fx for fx in self.cfg.get("effects", []) if fx.get("enabled", True)]
+        active = [fx for fx in self.cfg.get("effects", []) if fx.get("type") != "eq" and fx.get("enabled", True)]
         self.fx_btn.setProperty("active", bool(active))
         self.fx_btn.setText(f"FX {len(active)}" if active else "FX")
         self.fx_btn.setToolTip(tr("Effects") if not active else

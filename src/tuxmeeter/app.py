@@ -1,4 +1,5 @@
 import fcntl
+import gc
 import os
 import shutil
 import signal
@@ -115,6 +116,8 @@ def run(argv):
     server = listen_for_instances(win)
     desktop_entry.refresh_autostart()
     win.refresh_devices()
+    gc.collect()
+    gc.freeze()
     if not (minimized and win.tray is not None):
         win.show()
     QtCore.QTimer.singleShot(0, win.offer_app_menu)
@@ -136,5 +139,8 @@ def run(argv):
     if win.restart_requested:
         server.close()
         args = [a for a in argv[1:] if a != "--minimized"]
+        os.environ.pop("TUXMEETER_PWJACK", None)
+        if os.environ.pop("TUXMEETER_QUANTUM", None):
+            os.environ.pop("PIPEWIRE_QUANTUM", None)
         os.execv(sys.executable, [sys.executable, "-m", "tuxmeeter", *args])
     return code

@@ -109,6 +109,9 @@ class Filter:
         return y
 
 
+EQ_STEP = object()
+
+
 class EqState:
     def __init__(self, sos):
         self.sos = sos
@@ -127,6 +130,7 @@ class DspChannel:
         self.pre = np.zeros((2, 0))
         self.eq_state = None
         self.effects = ()
+        self.chain = (EQ_STEP,)
         self.gain_target = 0.0
         self.refresh_gain()
         self.gain_cur = self.gain_target
@@ -149,14 +153,22 @@ class DspChannel:
 
     def refresh_effects(self):
         existing = {id(fx.cfg): fx for fx in self.effects}
-        chain = []
+        chain, effects = [], []
         for fx_cfg in self.cfg.get("effects", []):
+            if fx_cfg.get("type") == "eq":
+                if EQ_STEP not in chain:
+                    chain.append(EQ_STEP)
+                continue
             fx = existing.get(id(fx_cfg))
             if fx is None:
                 fx = self._create_effect(fx_cfg, self.fs)
             if fx is not None:
                 chain.append(fx)
-        self.effects = tuple(chain)
+                effects.append(fx)
+        if EQ_STEP not in chain:
+            chain.append(EQ_STEP)
+        self.effects = tuple(effects)
+        self.chain = tuple(chain)
 
     def effect_for(self, fx_cfg):
         for fx in self.effects:
@@ -167,12 +179,13 @@ class DspChannel:
     def process(self, x):
         if not x.shape[1]:
             return x
-        for fx in self.effects:
-            if fx.cfg.get("enabled", True):
-                x = fx.process(x)
-        state = self.eq_state
-        if state is not None:
-            x, state.zi = sosfilt(state.sos, x, axis=-1, zi=state.zi)
+        for step in self.chain:
+            if step is EQ_STEP:
+                state = self.eq_state
+                if state is not None:
+                    x, state.zi = sosfilt(state.sos, x, axis=-1, zi=state.zi)
+            elif step.cfg.get("enabled", True):
+                x = step.process(x)
         self.pre = x
         target = self.gain_target
         if target != self.gain_cur:

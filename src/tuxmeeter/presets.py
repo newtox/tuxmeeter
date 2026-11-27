@@ -6,6 +6,7 @@ from pathlib import Path
 from . import __version__
 from .config import MAX_BANDS, merge_config, new_band, normalize_effects, normalize_eq
 from .effects import REGISTRY, normalize_effect_cfg
+from .i18n import tr
 
 EQ_FORMAT = "tuxmeeter-eq"
 EFFECTS_FORMAT = "tuxmeeter-effects"
@@ -189,6 +190,9 @@ def parse_easyeffects_effects(data):
         raise PresetError("not an EasyEffects preset")
     chain = []
     for key in root.get("plugins_order", []):
+        if key.startswith("equalizer"):
+            chain.append({"type": "eq"})
+            continue
         kind = EE_EFFECTS.get(key.split("#")[0])
         plugin = root.get(key)
         if kind is None or not isinstance(plugin, dict):
@@ -235,5 +239,7 @@ def export_settings(cfg, path):
 
 
 def effect_name(kind):
+    if kind == "eq":
+        return tr("Equalizer")
     cls = REGISTRY.get(kind)
     return cls.name if cls else kind

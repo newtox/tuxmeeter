@@ -156,7 +156,16 @@ def new_effect_cfg(kind):
     return {"type": kind, "enabled": True, "params": default_params(kind)}
 
 
+EQ_SLOT = "eq"
+
+
+def eq_slot():
+    return {"type": EQ_SLOT}
+
+
 def normalize_effect_cfg(cfg):
+    if isinstance(cfg, dict) and cfg.get("type") == EQ_SLOT:
+        return eq_slot()
     if not isinstance(cfg, dict) or cfg.get("type") not in REGISTRY:
         return None
     return {"type": cfg["type"], "enabled": bool(cfg.get("enabled", True)),

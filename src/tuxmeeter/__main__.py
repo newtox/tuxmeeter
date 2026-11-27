@@ -4,7 +4,7 @@ import shutil
 import sys
 
 from . import __version__
-from .config import load_language
+from .config import load_buffer, load_language
 from .constants import APP_ID, APP_NAME, LATENCY
 from .i18n import set_language, tr
 
@@ -25,6 +25,10 @@ def bootstrap():
         return
     env = dict(os.environ, TUXMEETER_PWJACK="1")
     env.setdefault("PIPEWIRE_LATENCY", LATENCY)
+    buffer = load_buffer()
+    if buffer and "PIPEWIRE_QUANTUM" not in env:
+        env["PIPEWIRE_QUANTUM"] = f"{buffer}/48000"
+        env["TUXMEETER_QUANTUM"] = "1"
     flags = ["-s"] if sys.flags.no_user_site else []
     os.execvpe("pw-jack", ["pw-jack", sys.executable, *flags, "-m", "tuxmeeter", *sys.argv[1:]], env)
 

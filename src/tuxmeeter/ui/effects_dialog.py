@@ -2,10 +2,10 @@ import math
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from ..effects import REGISTRY, default_params, effect_types, new_effect_cfg
+from ..effects import EQ_SLOT, REGISTRY, default_params, effect_types, eq_slot, new_effect_cfg
 from ..i18n import tr
 from ..labels import channel_name
-from ..presets import PresetError, export_effects, import_effects
+from ..presets import PresetError, effect_name, export_effects, import_effects
 from .files import ask_open, ask_save, safe_name
 
 STEPS = 1000
@@ -286,15 +286,18 @@ class EffectsDialog(QtWidgets.QDialog):
                                key=self.strip.key))
 
     def rebuild(self, select=None):
+        if not any(c.get("type") == EQ_SLOT for c in self.chain):
+            self.chain.append(eq_slot())
+            self.dsp.refresh_effects()
         self.list.blockSignals(True)
         self.list.clear()
         for fx_cfg in self.chain:
-            cls = REGISTRY.get(fx_cfg["type"])
-            item = QtWidgets.QListWidgetItem(cls.name if cls else fx_cfg["type"])
+            is_eq = fx_cfg["type"] == EQ_SLOT
+            item = QtWidgets.QListWidgetItem(("🎚  " if is_eq else "") + effect_name(fx_cfg["type"]))
             item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable | QtCore.Qt.ItemFlag.ItemIsDragEnabled)
             item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsDropEnabled)
-            item.setCheckState(QtCore.Qt.CheckState.Checked if fx_cfg.get("enabled", True)
-                               else QtCore.Qt.CheckState.Unchecked)
+            enabled = self.strip.cfg["eq"]["enabled"] if is_eq else fx_cfg.get("enabled", True)
+            item.setCheckState(QtCore.Qt.CheckState.Checked if enabled else QtCore.Qt.CheckState.Unchecked)
             item.setData(QtCore.Qt.ItemDataRole.UserRole, id(fx_cfg))
             self.list.addItem(item)
         self.list.blockSignals(False)
@@ -304,7 +307,10 @@ class EffectsDialog(QtWidgets.QDialog):
                 if fx_cfg is target:
                     self.list.setCurrentRow(i)
         self.show_panel(target)
-        self.remove_btn.setEnabled(bool(self.chain))
+        self.sync_remove_button(target)
+
+    def sync_remove_button(self, fx_cfg):
+        self.remove_btn.setEnabled(fx_cfg is not None and fx_cfg.get("type") != EQ_SLOT)
 
     def cfg_for(self, item):
         if item is None:
@@ -319,7 +325,38 @@ class EffectsDialog(QtWidgets.QDialog):
             empty.setObjectName("sub")
             self.panel_area.setWidget(empty)
             return
+        if fx_cfg.get("type") == EQ_SLOT:
+            self.panel_area.setWidget(self.eq_panel())
+            return
         self.panel_area.setWidget(ParamPanel(self, fx_cfg))
+
+    def eq_panel(self):
+        panel = QtWidgets.QWidget()
+        v = QtWidgets.QVBoxLayout(panel)
+        title = QtWidgets.QLabel(effect_name(EQ_SLOT))
+        title.setObjectName("panelTitle")
+        text = QtWidgets.QLabel(tr("The equalizer runs at this position in the chain. Drag it up or down to "
+                                   "change the order, e.g. EQ before a limiter."))
+        text.setWordWrap(True)
+        text.setObjectName("sub")
+        button = QtWidgets.QPushButton(tr("Open EQ …"))
+        button.setObjectName("primary")
+        button.clicked.connect(self.strip.open_eq)
+        v.addWidget(title)
+        v.addWidget(text)
+        v.addWidget(button, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        v.addStretch(1)
+        return panel
+
+    def sync_eq_item(self):
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            fx_cfg = self.cfg_for(item)
+            if fx_cfg is not None and fx_cfg["type"] == EQ_SLOT:
+                self.list.blockSignals(True)
+                item.setCheckState(QtCore.Qt.CheckState.Checked if self.strip.cfg["eq"]["enabled"]
+                                   else QtCore.Qt.CheckState.Unchecked)
+                self.list.blockSignals(False)
 
     def commit(self, select=None, rebuild=True):
         self.dsp.refresh_effects()
@@ -337,17 +374,32 @@ class EffectsDialog(QtWidgets.QDialog):
 
     def add_effect(self, kind):
         fx_cfg = new_effect_cfg(kind)
-        self.chain.append(fx_cfg)
+        if self.chain and self.chain[-1]["type"] == EQ_SLOT:
+            self.chain.insert(len(self.chain) - 1, fx_cfg)
+        else:
+            self.chain.append(fx_cfg)
         self.commit(fx_cfg)
 
     def on_current(self, current, _previous):
-        self.show_panel(self.cfg_for(current))
+        fx_cfg = self.cfg_for(current)
+        self.show_panel(fx_cfg)
+        self.sync_remove_button(fx_cfg)
 
     def on_item_changed(self, item):
         fx_cfg = self.cfg_for(item)
-        if fx_cfg is not None:
-            fx_cfg["enabled"] = item.checkState() == QtCore.Qt.CheckState.Checked
-            self.commit(rebuild=False)
+        if fx_cfg is None:
+            return
+        on = item.checkState() == QtCore.Qt.CheckState.Checked
+        if fx_cfg["type"] == EQ_SLOT:
+            self.strip.cfg["eq"]["enabled"] = on
+            self.dsp.refresh_eq()
+            self.strip.sync_eq_button()
+            if self.strip.eq_dialog is not None:
+                self.strip.eq_dialog.sync_enabled()
+            self.strip.win.schedule_save()
+            return
+        fx_cfg["enabled"] = on
+        self.commit(rebuild=False)
 
     def on_moved(self, *_args):
         order = [self.list.item(i).data(QtCore.Qt.ItemDataRole.UserRole) for i in range(self.list.count())]
@@ -357,7 +409,7 @@ class EffectsDialog(QtWidgets.QDialog):
 
     def on_remove(self):
         fx_cfg = self.cfg_for(self.list.currentItem())
-        if fx_cfg is None:
+        if fx_cfg is None or fx_cfg["type"] == EQ_SLOT:
             return
         row = self.list.currentRow()
         self.chain[:] = [c for c in self.chain if c is not fx_cfg]
@@ -390,10 +442,16 @@ class EffectsDialog(QtWidgets.QDialog):
             if clicked is replace:
                 self.chain.clear()
         self.chain.extend(chain)
+        seen_eq = False
+        for fx_cfg in list(self.chain):
+            if fx_cfg["type"] == EQ_SLOT:
+                if seen_eq:
+                    self.chain.remove(fx_cfg)
+                seen_eq = True
         self.commit(chain[0])
 
     def on_export(self):
-        if not self.chain:
+        if not any(c["type"] != EQ_SLOT for c in self.chain):
             QtWidgets.QMessageBox.information(self, tr("Export effects"), tr("There are no effects to export."))
             return
         path = ask_save(self, tr("Export effects"), tr("TuxMeeter effects (*.json)"),

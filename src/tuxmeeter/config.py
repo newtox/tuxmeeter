@@ -5,6 +5,8 @@ from .constants import BAND_DEFAULTS, BUSES, CONFIG_DIR, CONFIG_FILE, DEFAULT_RO
 BAND_TYPES = ("peak", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch")
 MAX_BANDS = 32
 PRESETS_DIR = CONFIG_DIR / "presets"
+BUFFER_SIZES = (0, 256, 512, 1024, 2048)
+DEFAULT_BUFFER = 512
 
 
 def new_band(kind="peak", freq=1000.0, gain=0.0, q=1.0, on=True):
@@ -51,7 +53,13 @@ def normalize_effects(items):
 
     if not isinstance(items, list):
         return []
-    return [fx for fx in map(normalize_effect_cfg, items) if fx]
+    out, has_eq = [], False
+    for fx in map(normalize_effect_cfg, items):
+        if not fx or (fx["type"] == "eq" and has_eq):
+            continue
+        has_eq = has_eq or fx["type"] == "eq"
+        out.append(fx)
+    return out
 
 
 def default_channel(key):
@@ -76,7 +84,8 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 
 
 def default_config():
-    cfg = {"language": "en", "menu_entry_asked": False, "close_to_tray": True, "tray_hint_shown": False,
+    cfg = {"language": "en", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False, "close_to_tray": True,
+           "tray_hint_shown": False,
            "monitor": {"bus": "A1", "gain_db": -6.0},
            "inputs": {k: default_channel(k) for k in INPUTS}, "buses": {k: default_channel(k) for k in BUSES}}
     for key in HIDDEN_BY_DEFAULT:
@@ -90,6 +99,8 @@ def merge_config(stored, base=None):
         return cfg
     if isinstance(stored.get("language"), str):
         cfg["language"] = stored["language"]
+    if stored.get("buffer") in BUFFER_SIZES:
+        cfg["buffer"] = stored["buffer"]
     for flag in ("menu_entry_asked", "close_to_tray", "tray_hint_shown"):
         cfg[flag] = bool(stored.get(flag, cfg[flag]))
     monitor = stored.get("monitor")
@@ -122,12 +133,21 @@ def load_config():
     return merge_config(stored)
 
 
-def load_language():
+def _stored(key):
     try:
-        language = json.loads(CONFIG_FILE.read_text("utf-8")).get("language")
+        return json.loads(CONFIG_FILE.read_text("utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
-        return "en"
+        return None
+
+
+def load_language():
+    language = _stored("language")
     return language if isinstance(language, str) else "en"
+
+
+def load_buffer():
+    value = _stored("buffer")
+    return value if value in BUFFER_SIZES else DEFAULT_BUFFER
 
 
 def save_config(cfg):
