@@ -4,6 +4,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..dsp import response_db
+from .style import COLORS
 
 GAINLESS = ("highpass", "lowpass", "bandpass", "notch")
 
@@ -39,15 +40,15 @@ class Meter(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         r = QtCore.QRectF(self.rect())
         p.setPen(QtCore.Qt.PenStyle.NoPen)
-        p.setBrush(QtGui.QColor("#13141a"))
+        p.setBrush(QtGui.QColor(COLORS["meter"]))
         p.drawRoundedRect(r, 4, 4)
         span = self.TOP - self.FLOOR
         w = (r.width() - 3) / 2
         grad = QtGui.QLinearGradient(0, r.height(), 0, 0)
-        grad.setColorAt(0.0, QtGui.QColor("#2fd08a"))
+        grad.setColorAt(0.0, QtGui.QColor(COLORS["green"]))
         grad.setColorAt(0.72, QtGui.QColor("#9ed34a"))
-        grad.setColorAt(0.84, QtGui.QColor("#ffb547"))
-        grad.setColorAt(0.92, QtGui.QColor("#ef4b5c"))
+        grad.setColorAt(0.84, QtGui.QColor(COLORS["amber"]))
+        grad.setColorAt(0.92, QtGui.QColor(COLORS["danger"]))
         p.setBrush(QtGui.QBrush(grad))
         for i, lv in enumerate(self.levels):
             frac = (min(max(lv, self.FLOOR), self.TOP) - self.FLOOR) / span
@@ -55,7 +56,7 @@ class Meter(QtWidgets.QWidget):
             if h > 0.5:
                 p.drawRoundedRect(QtCore.QRectF(1 + i * (w + 1), r.height() - 1 - h, w, h), 2, 2)
         y0 = r.height() * (self.TOP / span)
-        p.setPen(QtGui.QColor("#5a5d78"))
+        p.setPen(QtGui.QColor(COLORS["tick"]))
         p.drawLine(QtCore.QPointF(0, y0), QtCore.QPointF(r.width(), y0))
         p.end()
 
@@ -72,7 +73,7 @@ class EqCurve(QtWidgets.QWidget):
     def paintEvent(self, _):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), QtGui.QColor("#1f2029"))
+        p.fillRect(self.rect(), QtGui.QColor(COLORS["base"]))
         r = QtCore.QRectF(self.rect()).adjusted(34, 10, -10, -20)
         def fx(f):
             return r.left() + math.log10(f / 20) / 3 * r.width()
@@ -80,14 +81,14 @@ class EqCurve(QtWidgets.QWidget):
         def gy(db):
             return r.center().y() - db / self.RANGE * r.height() / 2
 
-        grid = QtGui.QPen(QtGui.QColor("#2a2e38"))
+        grid = QtGui.QPen(QtGui.QColor(COLORS["grid"]))
         p.setPen(grid)
         for f in (50, 100, 200, 500, 1000, 2000, 5000, 10000):
             p.drawLine(QtCore.QPointF(fx(f), r.top()), QtCore.QPointF(fx(f), r.bottom()))
         for db in (-18, -12, -6, 0, 6, 12, 18):
-            p.setPen(QtGui.QPen(QtGui.QColor("#4a5060" if db == 0 else "#2a2e38")))
+            p.setPen(QtGui.QPen(QtGui.QColor(COLORS["zero" if db == 0 else "grid"])))
             p.drawLine(QtCore.QPointF(r.left(), gy(db)), QtCore.QPointF(r.right(), gy(db)))
-            p.setPen(QtGui.QColor("#7a8090"))
+            p.setPen(QtGui.QColor(COLORS["axis"]))
             label = f"{db:+d}" if db else "0"
             p.drawText(QtCore.QRectF(0, gy(db) - 8, 30, 16), QtCore.Qt.AlignmentFlag.AlignRight, label)
         for f, label in ((100, "100"), (1000, "1k"), (10000, "10k")):
@@ -97,7 +98,7 @@ class EqCurve(QtWidgets.QWidget):
         for i, (f, db) in enumerate(zip(self.freqs, resp, strict=True)):
             pt = QtCore.QPointF(fx(f), gy(db))
             path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        color = QtGui.QColor("#8b6cff" if self.eq["enabled"] else "#6b7080")
+        color = QtGui.QColor(COLORS["accent" if self.eq["enabled"] else "off"])
         p.setPen(QtGui.QPen(color, 2))
         p.drawPath(path)
         p.setBrush(color)

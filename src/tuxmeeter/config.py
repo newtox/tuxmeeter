@@ -7,6 +7,7 @@ MAX_BANDS = 32
 PRESETS_DIR = CONFIG_DIR / "presets"
 BUFFER_SIZES = (0, 256, 512, 1024, 2048)
 DEFAULT_BUFFER = 512
+THEMES = ("dark", "light", "system")
 
 
 def new_band(kind="peak", freq=1000.0, gain=0.0, q=1.0, on=True):
@@ -84,8 +85,8 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 
 
 def default_config():
-    cfg = {"language": "en", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False, "close_to_tray": True,
-           "tray_hint_shown": False,
+    cfg = {"language": "en", "theme": "dark", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False,
+           "close_to_tray": True, "tray_hint_shown": False, "window": None,
            "monitor": {"bus": "A1", "gain_db": -6.0},
            "inputs": {k: default_channel(k) for k in INPUTS}, "buses": {k: default_channel(k) for k in BUSES}}
     for key in HIDDEN_BY_DEFAULT:
@@ -101,6 +102,11 @@ def merge_config(stored, base=None):
         cfg["language"] = stored["language"]
     if stored.get("buffer") in BUFFER_SIZES:
         cfg["buffer"] = stored["buffer"]
+    if stored.get("theme") in THEMES:
+        cfg["theme"] = stored["theme"]
+    window = stored.get("window")
+    if isinstance(window, list) and len(window) == 2 and all(isinstance(v, int) and v > 0 for v in window):
+        cfg["window"] = list(window)
     for flag in ("menu_entry_asked", "close_to_tray", "tray_hint_shown"):
         cfg[flag] = bool(stored.get(flag, cfg[flag]))
     monitor = stored.get("monitor")
@@ -143,6 +149,11 @@ def _stored(key):
 def load_language():
     language = _stored("language")
     return language if isinstance(language, str) else "en"
+
+
+def load_theme():
+    value = _stored("theme")
+    return value if value in THEMES else "dark"
 
 
 def load_buffer():

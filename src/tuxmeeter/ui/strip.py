@@ -10,6 +10,8 @@ from ..pipewire import try_run
 from ..presets import effect_name
 from .effects_dialog import EffectsDialog
 from .eq_dialog import EqDialog
+from .icons import icon
+from .style import COLORS
 from .widgets import Fader, Meter
 
 ROUTE_SIZE = 24
@@ -154,7 +156,9 @@ class Strip(QtWidgets.QFrame):
         bottom.addWidget(self.mute, 1)
         self.monitor_btn = None
         if self.is_input or kind == "virt_bus":
-            self.monitor_btn = QtWidgets.QPushButton("🎧")
+            self.monitor_btn = QtWidgets.QPushButton()
+            self.monitor_btn.setIcon(icon("headphones", COLORS["text"], "#ffffff", 16))
+            self.monitor_btn.setIconSize(QtCore.QSize(16, 16))
             self.monitor_btn.setObjectName("monitor")
             self.monitor_btn.setCheckable(True)
             self.monitor_btn.setFixedSize(BUTTON_HEIGHT + 6, BUTTON_HEIGHT + 2)
@@ -175,7 +179,7 @@ class Strip(QtWidgets.QFrame):
         parts = []
         for app in apps:
             name = html.escape(running.get(app, app))
-            color = "#2fb67c" if app in running else "#5a6070"
+            color = COLORS["green"] if app in running else COLORS["idle"]
             parts.append(f'<span style="color:{color}">●</span> {name}')
         self.apps_label.setText("<br>".join(parts))
         self.apps_label.setToolTip(tr("● green: playing right now · ● grey: assigned, not playing"))
@@ -220,7 +224,7 @@ class Strip(QtWidgets.QFrame):
     def contextMenuEvent(self, event):
         menu = QtWidgets.QMenu(self)
         hide = menu.addAction(tr("Hide channel"))
-        hide.setToolTip(tr("Show it again under View → Channels …"))
+        hide.setToolTip(tr("Show it again under Audio → Channels …"))
         manage = menu.addAction(tr("Channels …"))
         chosen = menu.exec(event.globalPos())
         if chosen == hide:

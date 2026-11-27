@@ -285,7 +285,7 @@ def import_voicemeeter(path, sources=(), sinks=()):
     for key in hidden:
         (cfg["inputs"] if key in cfg["inputs"] else cfg["buses"])[key]["enabled"] = False
     if hidden:
-        notes.append(tr("Unused channels are hidden: {keys}. Show them under View → Channels …",
+        notes.append(tr("Unused channels are hidden: {keys}. Show them under Audio → Channels …",
                         keys=", ".join(hidden)))
     if n_a > len(HW_BUSES) or n_b > len(VIRT_BUSES):
         notes.append(tr("Voicemeeter has more outputs than TuxMeeter; the extra ones were skipped."))

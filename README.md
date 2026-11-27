@@ -15,7 +15,7 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
 - Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
-- **Monitoring**: switch on 🎧 on any input or virtual output to hear it on an output of your choice at its own volume
+- **Monitoring**: switch on the headphone button on any input or virtual output to hear it on an output of your choice at its own volume
 - **Start at login** hidden in the tray, close to tray, single instance
 - **Hide unused channels**; hidden virtual channels also disappear from the system sound settings
 - **Live status**: which device is the system default, which assigned apps are playing, and an animated device reload that shows what it found
@@ -23,6 +23,7 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **Effect chain** on every channel and output with 24 effects in the style of EasyEffects (compressor, gate, noise reduction, deesser, reverb, pitch …), reorderable and bypassable
 - **Import and export** of EQ presets (TuxMeeter, Equalizer APO / AutoEQ, EasyEffects), effect chains (TuxMeeter, EasyEffects) and the complete mixer settings
 - **Import of Voicemeeter settings** (Standard, Banana, Potato) to move your Windows setup over
+- Dark, light and system theme; the window fits itself to the channels you show
 - English and German interface
 
 ## Requirements
@@ -104,7 +105,7 @@ Click **FX** on a channel to open its effect chain. **+ Add effect** opens a sea
 | Voice | Voice denoiser (RNNoise), Noise reduction |
 | Utility | Volume, Stereo tools, Crossfeed, Voice suppressor |
 
-The EQ is part of the chain as its own entry (🎚 Equalizer) – drag it to decide whether it runs before or after the effects, e.g. EQ first and a limiter last like in EasyEffects. Everything runs before the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. **Voice denoiser (RNNoise)** uses the same neural network as EasyEffects and also removes keyboard and mouse clicks; it mutes everything that isn't speech, so put it first in a microphone chain. The AppImage ships RNNoise. With the install script or from source it comes from the `pyrnnoise` package (`pip install --user --no-deps pyrnnoise`); without it the effect shows a hint and lets audio through. **Noise reduction** only removes steady noise like fans or hum.
+The EQ is part of the chain as its own entry (Equalizer) – drag it to decide whether it runs before or after the effects, e.g. EQ first and a limiter last like in EasyEffects. Everything runs before the fader. All effects are computed inside TuxMeeter, so nothing else needs to be installed. **Voice denoiser (RNNoise)** uses the same neural network as EasyEffects and also removes keyboard and mouse clicks; it mutes everything that isn't speech, so put it first in a microphone chain. The AppImage ships RNNoise. With the install script or from source it comes from the `pyrnnoise` package (`pip install --user --no-deps pyrnnoise`); without it the effect shows a hint and lets audio through. **Noise reduction** only removes steady noise like fans or hum.
 
 A few EasyEffects effects are not included because they need external libraries: echo cancellation, Deep Noise Remover, autotune and the speech processor.
 
@@ -124,21 +125,21 @@ Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import a
 
 ## Channels and status
 
-- **Hide channels** you don't use under *View → Channels …*, with the **Channels …** button or by right-clicking a channel. On first start HW3, A3–A5 and B3 are hidden. A hidden virtual channel (e.g. `TuxMeeter-V3`) is removed from PipeWire, so it no longer shows up in the system sound settings or in apps. Tick it again to bring it back.
+- **Hide channels** you don't use under *Audio → Channels …* (Ctrl+K), with the **Channels …** button or by right-clicking a channel. On first start HW3, A3–A5 and B3 are hidden. A hidden virtual channel (e.g. `TuxMeeter-V3`) is removed from PipeWire, so it no longer shows up in the system sound settings or in apps. Tick it again to bring it back.
 - **Default device**: virtual channels show **✓ Default** when they are the system-wide default output or microphone; otherwise the button sets them as default. Hardware channels show **★** under their name when their device is the system default.
 - **Apps**: below **Apps (n) …** you see the assigned programs; a green dot means the program is playing right now, a grey one means it is assigned but silent.
-- **Reload devices** shows a spinner while it searches and then how many inputs and outputs it found, plus newly connected or removed devices. Hover over the button to see the current default devices.
+- **Reload devices** (F5) shows a spinner while it searches and then how many inputs and outputs it found, plus newly connected or removed devices. Hover over the button to see the current default devices.
 
 ## Hearing yourself
 
-Every input and every virtual output has a 🎧 button. Channels with 🎧 switched on are played on the output chosen under **🎧 Listen on** in the toolbar, at the volume set next to it. That way you hear your microphone with its EQ and effects, or exactly what Discord gets on B1, without changing the routing.
+Every input and every virtual output has a headphone button. Channels with it switched on are played on the output chosen under **Listen on** in the toolbar, at the volume set next to it. That way you hear your microphone with its EQ and effects, or exactly what Discord gets on B1, without changing the routing.
 
-The monitor signal is taken before the channel fader, so you still hear yourself when you pull the fader down; muting the channel also mutes the monitor.
+The monitor signal is taken before the channel fader, so you still hear yourself when you pull the fader down; muting the channel also mutes the monitor. *Audio → Stop listening on all channels* (Ctrl+L) switches every headphone button off at once.
 
 ## Autostart and tray
 
 - *File → Start at login* (also in the tray menu) adds TuxMeeter to your desktop's autostart. It then starts hidden in the tray, and waits for PipeWire if it isn't ready yet.
-- Closing the window keeps TuxMeeter running in the tray; quit it from the tray menu or with *File → Quit*. You can turn that off under *View → Keep running in the tray when closed*.
+- Closing the window keeps TuxMeeter running in the tray; quit it from the tray menu or with *File → Quit*. You can turn that off under *View → Minimize to tray on close*.
 - Starting TuxMeeter a second time brings the running window to the front.
 - If you move the AppImage, the autostart entry is updated the next time you start it.
 
@@ -152,9 +153,9 @@ In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, 
 | Virtual inputs, and hardware inputs without a device (e.g. a strip called “Spotify”) | V1–V5; a strip named like a program gets that program assigned under **Apps …** |
 | A1–A5, B1–B3 | A1–A5, B1–B3 |
 | Labels, routing, faders, mute, mono | the same |
-| Channels without a device or name | hidden (show them under *View → Channels …*) |
+| Channels without a device or name | hidden (show them under *Audio → Channels …*) |
 | Channel EQ and bus EQ | EQ |
-| Monitor bus | 🎧 Listen on |
+| Monitor bus | Listen on |
 | Compressor, gate, denoiser, input gain, pitch, karaoke | effects in the channel's FX chain |
 
 Device names differ between Windows and Linux. TuxMeeter matches them by their words (“Headset (Razer Kraken V3 HyperS” finds “Razer Kraken V3 HyperSense”) and lists the ones it couldn't match so you can pick them by hand. Reverb/delay sends, VBAN, MIDI mappings and the recorder are not imported.
@@ -170,6 +171,13 @@ Device names differ between Windows and Linux. TuxMeeter matches them by their w
 
 In Discord, pick `TuxMeeter-B1` as the input device and turn off Discord's noise suppression, otherwise it filters out music and sounds.
 
+## Window and theme
+
+- *View → Theme* switches between dark, light and *System*, which follows the light/dark setting of your desktop
+- The window is as wide as the channels you show. Hide channels and it shrinks; you can still make it narrower and scroll sideways. *View → Fit window to channels* (Ctrl+0) brings it back to the full width. TuxMeeter remembers the window size
+
+![Light theme with fewer channels](docs/screenshot-light.png)
+
 ## Language
 
 Switch it under *View → Language*. The default language is English; changing it requires a restart (the app offers to do that for you).
@@ -182,7 +190,7 @@ Switch it under *View → Language*. The default language is English; changing i
 
 ## Tips
 
-- Buffer: TuxMeeter runs the audio graph at 512 samples (~10 ms) by default, because its effects are computed in Python. If you hear crackling and the Xruns counter in the status bar goes up, pick a larger size under *View → Buffer size*; *Automatic* lets other apps choose (lower latency, but more likely to crackle)
+- Buffer: TuxMeeter runs the audio graph at 512 samples (~10 ms) by default, because its effects are computed in Python. If you hear crackling and the Xruns counter in the status bar goes up, pick a larger size under *Audio → Buffer size*; *Automatic* lets other apps choose (lower latency, but more likely to crackle)
 - Apps only show up in the *Apps …* list while they are playing audio. Once assigned, they stay saved
 - The status bar shows the DSP load. Reverb, convolver and noise reduction are the most demanding effects; if the load gets close to 100 %, raise the buffer as described above
 - Connections you make manually in qpwgraph are kept. TuxMeeter only removes links it created itself
@@ -248,7 +256,8 @@ src/tuxmeeter/
     ├── files.py      file dialogs for presets
     ├── tray.py       tray icon
     ├── widgets.py    fader, level meter, EQ curve
-    └── style.py      stylesheet
+    ├── icons.py      SVG icons
+    └── style.py      stylesheet and themes
 ```
 
 ### Adding a translation

@@ -9,7 +9,7 @@ import time
 from PySide6 import QtCore, QtNetwork, QtWidgets
 
 from . import __version__, desktop_entry
-from .config import load_config, save_config
+from .config import load_config, load_theme, save_config
 from .constants import APP_ID, APP_NAME, RUNTIME_DIR
 from .engine import Engine
 from .i18n import tr
@@ -77,7 +77,7 @@ def run(argv):
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName(APP_ID)
     app.setApplicationVersion(__version__)
-    apply_theme(app)
+    apply_theme(app, load_theme())
 
     def fail(text):
         QtWidgets.QMessageBox.critical(None, APP_NAME, text)

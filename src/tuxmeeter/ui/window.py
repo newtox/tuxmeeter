@@ -1,10 +1,11 @@
+import html
 import os
 import threading
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .. import desktop_entry
+from .. import __version__, desktop_entry
 from ..config import BUFFER_SIZES, channel_cfg, is_enabled, save_config
 from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc
 from ..i18n import available_languages, tr
@@ -14,12 +15,15 @@ from ..presets import PresetError, export_settings, import_settings
 from ..voicemeeter import VoicemeeterError, import_voicemeeter
 from .channels_dialog import ChannelsDialog
 from .files import ask_open, ask_save
+from .icons import SECTION_ICONS, icon, pixmap
 from .strip import Strip
-from .style import SECTION_COLORS
+from .style import COLORS, apply_theme, section_color
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
-RELOAD_ICON = "🔄  "
-SECTION_ICONS = {"hw_in": "🎤", "virt_in": "💻", "hw_bus": "🔊", "virt_bus": "🎙"}
+REPO_URL = "https://github.com/newtox/tuxmeeter"
+MIN_WIDTH = 420
+MIN_FIT_WIDTH = 640
+DEFAULT_HEIGHT = 760
 
 
 class DeviceScan(QtCore.QObject):
@@ -51,68 +55,54 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status_note = ""
         self.restart_requested = False
         self.tray = None
+        self.fitted = False
+        self.reload_state = ""
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QtGui.QIcon(str(ICON_PATH)))
-        self.resize(1920, 720)
+        self.setMinimumWidth(MIN_WIDTH)
 
         self.save_timer = QtCore.QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(400)
         self.save_timer.timeout.connect(lambda: save_config(self.cfg))
 
-        central = QtWidgets.QWidget()
-        self.setCentralWidget(central)
-        root = QtWidgets.QVBoxLayout(central)
-        root.setContentsMargins(12, 8, 12, 8)
-        root.setSpacing(10)
-
-        top = QtWidgets.QHBoxLayout()
-        top.setSpacing(8)
-        self.reload_btn = QtWidgets.QPushButton(RELOAD_ICON + tr("Reload devices"))
-        self.reload_btn.setObjectName("reload")
-        self.reload_btn.setFixedHeight(34)
-        self.reload_btn.clicked.connect(self.refresh_devices)
-        self.reload_btn.setMinimumWidth(240)
         self.scan = DeviceScan()
         self.scan.done.connect(self.on_scan_done)
-        self.spin_frame = 0
+        self.spin_angle = 0
         self.spin_timer = QtCore.QTimer(self)
-        self.spin_timer.setInterval(80)
+        self.spin_timer.setInterval(60)
         self.spin_timer.timeout.connect(self.spin)
         self.reset_timer = QtCore.QTimer(self)
         self.reset_timer.setSingleShot(True)
         self.reset_timer.setInterval(3000)
         self.reset_timer.timeout.connect(self.reset_reload_button)
-        self.status = QtWidgets.QLabel()
-        self.status.setObjectName("sub")
-        top.addWidget(self.reload_btn)
-        for text, slot in (("🎚  " + tr("Channels …"), self.open_channels),
-                           ("📥  " + tr("Import Voicemeeter settings …"), self.import_voicemeeter)):
-            btn = QtWidgets.QPushButton(text)
-            btn.setObjectName("tool")
-            btn.setFixedHeight(34)
-            btn.clicked.connect(slot)
-            top.addWidget(btn)
-        top.addSpacing(16)
-        top.addWidget(self.build_monitor_controls())
-        top.addStretch(1)
-        top.addWidget(self.status)
-        root.addLayout(top)
 
+        central = QtWidgets.QWidget()
+        self.setCentralWidget(central)
+        root = QtWidgets.QVBoxLayout(central)
+        root.setContentsMargins(12, 6, 12, 4)
+        root.setSpacing(0)
         self.strips = []
         self.sources, self.sinks = [], []
         self.scroll = QtWidgets.QScrollArea()
         self.scroll.setWidgetResizable(True)
         root.addWidget(self.scroll, 1)
-        self.build_mixer()
 
-        hint = QtWidgets.QLabel(
-            tr("Assign programs to a virtual input with <b>Apps …</b> · pick <b>TuxMeeter-B1–B3</b> as the microphone "
-               "in Discord/OBS · double-click a fader to reset it to 0 dB"))
-        hint.setObjectName("sub")
-        root.addWidget(hint)
-
+        self.build_toolbar()
+        self.build_statusbar()
         self.build_menu()
+        self.build_mixer()
+        self.apply_icons()
+        size = cfg.get("window")
+        if size:
+            self.resize(*size)
+        else:
+            self.resize(self.content_width(), DEFAULT_HEIGHT)
+            self.fitted = True
+
+        app = QtWidgets.QApplication.instance()
+        if app is not None and hasattr(app.styleHints(), "colorSchemeChanged"):
+            app.styleHints().colorSchemeChanged.connect(self.on_color_scheme)
 
         self.meter_timer = QtCore.QTimer(self)
         self.meter_timer.timeout.connect(self.tick)
@@ -121,11 +111,51 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status_timer.timeout.connect(self.update_status)
         self.status_timer.start(1000)
 
+    def build_toolbar(self):
+        bar = QtWidgets.QToolBar(tr("Toolbar"))
+        bar.setObjectName("toolbar")
+        bar.setMovable(False)
+        bar.setFloatable(False)
+        bar.setIconSize(QtCore.QSize(18, 18))
+        bar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        bar.toggleViewAction().setVisible(False)
+        self.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.NoContextMenu)
+        self.addToolBar(bar)
+        self.reload_action = QtGui.QAction(tr("Reload devices"), self)
+        self.reload_action.setShortcut(QtGui.QKeySequence("F5"))
+        self.reload_action.triggered.connect(self.refresh_devices)
+        bar.addAction(self.reload_action)
+        self.reload_btn = bar.widgetForAction(self.reload_action)
+        self.reload_btn.setObjectName("reload")
+        self.channels_action = QtGui.QAction(tr("Channels …"), self)
+        self.channels_action.setShortcut(QtGui.QKeySequence("Ctrl+K"))
+        self.channels_action.triggered.connect(self.open_channels)
+        bar.addAction(self.channels_action)
+        self.import_vm_action = QtGui.QAction(tr("Import Voicemeeter settings …"), self)
+        self.import_vm_action.triggered.connect(self.import_voicemeeter)
+        bar.addSeparator()
+        bar.addWidget(self.build_monitor_controls())
+        self.toolbar = bar
+
+    def build_statusbar(self):
+        bar = self.statusBar()
+        bar.setSizeGripEnabled(True)
+        self.note_label = QtWidgets.QLabel()
+        self.note_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.note_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.status = QtWidgets.QLabel()
+        bar.addWidget(self.note_label, 1)
+        bar.addPermanentWidget(self.status)
+        self.hint = tr("Assign programs to a virtual input with <b>Apps …</b> · pick <b>TuxMeeter-B1–B3</b> as the "
+                       "microphone in Discord/OBS · double-click a fader to reset it to 0 dB")
+        self.note_label.setText(self.hint)
+
     def build_menu(self):
-        file_menu = self.menuBar().addMenu(tr("&File"))
+        bar = self.menuBar()
+        file_menu = bar.addMenu(tr("&File"))
         file_menu.addAction(tr("Import settings …"), self.import_settings)
         file_menu.addAction(tr("Export settings …"), self.export_settings)
-        file_menu.addAction(tr("Import Voicemeeter settings …"), self.import_voicemeeter)
+        file_menu.addAction(self.import_vm_action)
         file_menu.addSeparator()
         if os.environ.get("APPIMAGE"):
             file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu)
@@ -139,14 +169,14 @@ class MainWindow(QtWidgets.QMainWindow):
         quit_action = file_menu.addAction(tr("Quit"), self.quit_app)
         quit_action.setShortcut(QtGui.QKeySequence("Ctrl+Q"))
 
-        view = self.menuBar().addMenu(tr("&View"))
-        view.addAction(tr("Channels …"), self.open_channels)
-        tray_action = view.addAction(tr("Keep running in the tray when closed"))
-        tray_action.setCheckable(True)
-        tray_action.setChecked(self.cfg["close_to_tray"])
-        tray_action.toggled.connect(self.set_close_to_tray)
-        tray_action.setEnabled(QtWidgets.QSystemTrayIcon.isSystemTrayAvailable())
-        buffer_menu = view.addMenu(tr("Buffer size"))
+        audio = bar.addMenu(tr("&Audio"))
+        audio.addAction(self.reload_action)
+        audio.addAction(self.channels_action)
+        audio.addSeparator()
+        mute_monitor = audio.addAction(tr("Stop listening on all channels"), self.stop_monitoring)
+        mute_monitor.setShortcut(QtGui.QKeySequence("Ctrl+L"))
+        audio.addSeparator()
+        buffer_menu = audio.addMenu(tr("Buffer size"))
         buffer_group = QtGui.QActionGroup(self)
         for size in BUFFER_SIZES:
             label = tr("Automatic (set by other apps)") if not size else tr(
@@ -156,6 +186,16 @@ class MainWindow(QtWidgets.QMainWindow):
             action.setChecked(self.cfg["buffer"] == size)
             action.triggered.connect(lambda _c=False, s=size: self.set_buffer(s))
             buffer_group.addAction(action)
+
+        view = bar.addMenu(tr("&View"))
+        theme_menu = view.addMenu(tr("Theme"))
+        theme_group = QtGui.QActionGroup(self)
+        for key, label in (("dark", tr("Dark")), ("light", tr("Light")), ("system", tr("System"))):
+            action = theme_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(self.cfg["theme"] == key)
+            action.triggered.connect(lambda _c=False, k=key: self.set_theme(k))
+            theme_group.addAction(action)
         lang_menu = view.addMenu(tr("Language"))
         group = QtGui.QActionGroup(self)
         for code, label in available_languages().items():
@@ -164,6 +204,94 @@ class MainWindow(QtWidgets.QMainWindow):
             action.setChecked(self.cfg["language"] == code)
             action.triggered.connect(lambda _c=False, c=code: self.set_language(c))
             group.addAction(action)
+        view.addSeparator()
+        fit = view.addAction(tr("Fit window to channels"), self.fit_to_channels)
+        fit.setShortcut(QtGui.QKeySequence("Ctrl+0"))
+        view.addSeparator()
+        tray_action = view.addAction(tr("Minimize to tray on close"))
+        tray_action.setCheckable(True)
+        tray_action.setChecked(self.cfg["close_to_tray"])
+        tray_action.toggled.connect(self.set_close_to_tray)
+        tray_action.setEnabled(QtWidgets.QSystemTrayIcon.isSystemTrayAvailable())
+
+        help_menu = bar.addMenu(tr("&Help"))
+        self.github_action = help_menu.addAction(
+            tr("Project on GitHub"), lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(REPO_URL)))
+        self.about_action = help_menu.addAction(tr("About {app}", app=APP_NAME), self.show_about)
+
+    def apply_icons(self):
+        self.channels_action.setIcon(icon("channels"))
+        self.import_vm_action.setIcon(icon("import"))
+        self.github_action.setIcon(icon("github"))
+        self.about_action.setIcon(icon("info"))
+        self.monitor_icon.setPixmap(pixmap("headphones", COLORS["accent2"], 16))
+        self.set_reload_state(self.reload_state)
+        if not self.spin_timer.isActive():
+            self.paint_reload_icon()
+
+    def show_about(self):
+        QtWidgets.QMessageBox.about(
+            self, tr("About {app}", app=APP_NAME),
+            f"<h3>{APP_NAME} {__version__}</h3>"
+            f"<p>{tr('Voicemeeter-style mixer for Linux with virtual inputs and outputs, EQ and effects.')}</p>"
+            f'<p><a href="{REPO_URL}">{REPO_URL}</a></p>'
+            f"<p>{tr('Unofficial project, not affiliated with VB-Audio.')}</p>",
+        )
+
+    def set_theme(self, name):
+        self.cfg["theme"] = name
+        self.schedule_save()
+        self.restyle()
+
+    def on_color_scheme(self, _scheme):
+        if self.cfg["theme"] == "system":
+            self.restyle()
+
+    def restyle(self):
+        apply_theme(QtWidgets.QApplication.instance(), self.cfg["theme"])
+        self.build_mixer()
+        self.apply_icons()
+        if self.tray is not None:
+            self.tray.setIcon(self.windowIcon())
+
+    def content_width(self):
+        holder = self.scroll.widget()
+        margins = self.centralWidget().layout().contentsMargins()
+        width = holder.sizeHint().width() + 2 * self.scroll.frameWidth() + margins.left() + margins.right()
+        return max(width, MIN_FIT_WIDTH)
+
+    def update_limits(self):
+        holder = self.scroll.widget()
+        bar = self.scroll.horizontalScrollBar().sizeHint().height()
+        self.scroll.setMinimumHeight(holder.minimumSizeHint().height() + 2 * self.scroll.frameWidth() + bar)
+        self.setMaximumWidth(max(self.content_width(), MIN_WIDTH))
+
+    def fit_to_channels(self):
+        if self.isMaximized() or self.isFullScreen():
+            self.showNormal()
+        self.resize(self.content_width(), self.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.isVisible() and not (self.isMaximized() or self.isFullScreen()):
+            size = [self.width(), self.height()]
+            if self.cfg.get("window") != size:
+                self.cfg["window"] = size
+                self.schedule_save()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QtCore.QTimer.singleShot(0, self.update_limits)
+
+    def stop_monitoring(self):
+        for strip in self.strips:
+            if strip.monitor_btn is not None:
+                strip.monitor_btn.setChecked(False)
+        for group in ("inputs", "buses"):
+            for ch in self.cfg[group].values():
+                ch["monitor"] = False
+        self.status_note = tr("Listening is off on all channels")
+        self.changed()
 
     def import_settings(self):
         path = ask_open(self, tr("Import settings"), tr("TuxMeeter settings (*.json);;All files (*)"))
@@ -183,7 +311,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def apply_imported(self, new):
         new["language"] = self.cfg["language"]
-        new["menu_entry_asked"] = self.cfg["menu_entry_asked"]
+        for key in ("menu_entry_asked", "theme", "window"):
+            new[key] = self.cfg.get(key)
         self.cfg.clear()
         self.cfg.update(new)
         save_config(self.cfg)
@@ -280,11 +409,15 @@ class MainWindow(QtWidgets.QMainWindow):
     def build_monitor_controls(self):
         box = QtWidgets.QFrame()
         box.setObjectName("monitorBox")
+        box.setSizePolicy(QtWidgets.QSizePolicy.Policy.Maximum, QtWidgets.QSizePolicy.Policy.Fixed)
         h = QtWidgets.QHBoxLayout(box)
         h.setContentsMargins(10, 2, 10, 2)
         h.setSpacing(8)
-        label = QtWidgets.QLabel("🎧  " + tr("Listen on"))
-        label.setToolTip(tr("Channels with 🎧 switched on are played on this output so you can hear yourself"))
+        self.monitor_icon = QtWidgets.QLabel()
+        label = QtWidgets.QLabel(tr("Listen on"))
+        tip = tr("Channels with the headphone button switched on are played on this output so you can hear yourself")
+        for w in (self.monitor_icon, label):
+            w.setToolTip(tip)
         self.monitor_combo = QtWidgets.QComboBox()
         self.monitor_combo.setFixedHeight(28)
         self.monitor_combo.setMinimumContentsLength(12)
@@ -298,7 +431,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.monitor_label.setObjectName("gain")
         self.monitor_label.setMinimumWidth(64)
         self.on_monitor_gain(self.monitor_slider.value())
-        for w in (label, self.monitor_combo, self.monitor_slider, self.monitor_label):
+        for w in (self.monitor_icon, label, self.monitor_combo, self.monitor_slider, self.monitor_label):
             h.addWidget(w)
         return box
 
@@ -397,10 +530,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 row.addWidget(sep)
             first = False
             col = QtWidgets.QVBoxLayout()
-            label = QtWidgets.QLabel(f"{SECTION_ICONS[kind]}  {title}")
-            label.setObjectName("section")
-            label.setStyleSheet(f"color: {SECTION_COLORS[kind]};")
-            col.addWidget(label)
+            col.addLayout(self.section_label(title, kind))
             strips_row = QtWidgets.QHBoxLayout()
             strips_row.setSpacing(8)
             for key in keys:
@@ -411,16 +541,31 @@ class MainWindow(QtWidgets.QMainWindow):
             col.addLayout(strips_row, 1)
             row.addLayout(col)
         if first:
-            empty = QtWidgets.QLabel(tr("All channels are hidden. Show them again under View → Channels …"))
+            empty = QtWidgets.QLabel(tr("All channels are hidden. Show them again under Audio → Channels …"))
             empty.setObjectName("sub")
             row.addWidget(empty)
         row.addStretch(1)
         holder = QtWidgets.QWidget()
         holder.setLayout(row)
         self.scroll.setWidget(holder)
-        if hasattr(self, "monitor_combo"):
-            self.fill_monitor_combo()
+        self.fill_monitor_combo()
         self.update_live()
+        self.update_limits()
+
+    def section_label(self, title, kind):
+        color = section_color(kind)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
+        row.setContentsMargins(4, 0, 0, 0)
+        glyph = QtWidgets.QLabel()
+        glyph.setPixmap(pixmap(SECTION_ICONS[kind], color, 15))
+        label = QtWidgets.QLabel(title)
+        label.setObjectName("section")
+        label.setStyleSheet(f"color: {color};")
+        row.addWidget(glyph)
+        row.addWidget(label)
+        row.addStretch(1)
+        return row
 
     def open_channels(self):
         ChannelsDialog(self).exec()
@@ -434,38 +579,52 @@ class MainWindow(QtWidgets.QMainWindow):
             except RuntimeError as e:
                 QtWidgets.QMessageBox.warning(self, APP_NAME, tr("Could not change {key}: {error}", key=key, error=e))
                 return
+        fitted = self.width() >= self.content_width() - 4
         channel_cfg(self.cfg, key)["enabled"] = on
         self.build_mixer()
         self.changed(relink=True)
+        if fitted:
+            QtCore.QTimer.singleShot(0, self.fit_to_channels)
 
     def refresh_devices(self):
         if self.scan.running:
             return
         self.reset_timer.stop()
-        self.reload_btn.setEnabled(False)
+        self.reload_action.setEnabled(False)
         self.set_reload_state("busy")
-        self.spin_frame = 0
+        self.reload_action.setText(tr("Searching for devices …"))
+        self.spin_angle = 0
         self.spin()
         self.spin_timer.start()
         self.scan.start()
 
     def spin(self):
-        frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-        self.reload_btn.setText(f"{frames[self.spin_frame % len(frames)]}  {tr('Searching for devices …')}")
-        self.spin_frame += 1
+        self.paint_reload_icon(self.spin_angle)
+        self.spin_angle = (self.spin_angle + 30) % 360
+
+    def paint_reload_icon(self, angle=None):
+        colors = {"busy": COLORS["accent2"], "ok": COLORS["green"], "error": COLORS["danger"]}
+        color = colors.get(self.reload_state, COLORS["text"])
+        if angle is not None:
+            glyph = QtGui.QIcon(pixmap("reload", color, 18, angle))
+        else:
+            glyph = icon({"ok": "check", "error": "error"}.get(self.reload_state, "reload"), color)
+        self.reload_action.setIcon(glyph)
 
     def set_reload_state(self, state):
+        self.reload_state = state
         self.reload_btn.setProperty("state", state)
         self.reload_btn.style().unpolish(self.reload_btn)
         self.reload_btn.style().polish(self.reload_btn)
 
     def on_scan_done(self, nodes, defaults, error):
         self.spin_timer.stop()
-        self.reload_btn.setEnabled(True)
+        self.reload_action.setEnabled(True)
         if error:
-            self.reload_btn.setText("✗  " + tr("Reload failed"))
-            self.reload_btn.setToolTip(error)
+            self.reload_action.setText(tr("Reload failed"))
+            self.reload_action.setToolTip(error)
             self.set_reload_state("error")
+            self.paint_reload_icon()
             self.status_note = tr("Error: {error}", error=error)
             self.reset_timer.start()
             return
@@ -478,8 +637,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.linker.defaults.update(defaults)
         for strip in self.strips:
             strip.set_devices(sources if strip.kind == "hw_in" else sinks)
-        self.reload_btn.setText("✓  " + tr("{inputs} inputs, {outputs} outputs found",
-                                           inputs=len(sources), outputs=len(sinks)))
+        self.reload_action.setText(tr("{inputs} inputs, {outputs} outputs found",
+                                      inputs=len(sources), outputs=len(sinks)))
         names = {n: d for n, d in sources + sinks}
 
         def label(kind):
@@ -490,8 +649,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
         default_lines = [tr("Default output: {name}", name=label("sink")),
                          tr("Default input: {name}", name=label("source"))]
-        self.reload_btn.setToolTip("\n".join(default_lines))
+        self.reload_action.setToolTip("\n".join(default_lines))
         self.set_reload_state("ok")
+        self.paint_reload_icon()
         notes = []
         if added:
             notes.append(tr("New: {names}", names=", ".join(added)))
@@ -503,8 +663,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reset_timer.start()
 
     def reset_reload_button(self):
-        self.reload_btn.setText(RELOAD_ICON + tr("Reload devices"))
+        self.reload_action.setText(tr("Reload devices"))
         self.set_reload_state("")
+        self.paint_reload_icon()
 
     def update_live(self):
         defaults = dict(self.linker.defaults)
@@ -560,8 +721,13 @@ class MainWindow(QtWidgets.QMainWindow):
             load = 0.0
         parts = [f"{self.engine.fs} Hz", tr("Buffer {n}", n=c.blocksize), f"DSP {load:.0f} %",
                  f"Xruns {self.engine.xruns}"]
-        if self.linker.error:
-            parts.append(tr("Connection error: {error}", error=self.linker.error))
-        elif self.status_note:
-            parts.append(self.status_note)
         self.status.setText("  ·  ".join(parts))
+        if self.linker.error:
+            text = tr("Connection error: {error}", error=self.linker.error)
+            note = f'<span style="color:{COLORS["danger"]}">{html.escape(text)}</span>'
+        elif self.status_note:
+            note = html.escape(self.status_note)
+        else:
+            note = self.hint
+        self.note_label.setText(note)
+        self.note_label.setToolTip(QtGui.QTextDocumentFragment.fromHtml(note).toPlainText())

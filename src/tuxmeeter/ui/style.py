@@ -1,33 +1,76 @@
 from pathlib import Path
 from string import Template
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 
 RESOURCES = (Path(__file__).resolve().parent.parent / "resources").as_posix()
 
-COLORS = {
-    "window": "#17181f",
-    "base": "#1f2029",
-    "alt": "#242531",
-    "card": "#1d1e27",
-    "text": "#ececf3",
-    "muted": "#9c9db0",
-    "border": "#33354a",
-    "button": "#272838",
-    "hover": "#30324a",
-    "accent": "#8b6cff",
-    "accent2": "#22c3ff",
-    "green": "#2fd08a",
-    "amber": "#ffb547",
-    "danger": "#ef4b5c",
+THEMES = {
+    "dark": {
+        "window": "#17181f",
+        "base": "#1f2029",
+        "alt": "#242531",
+        "card": "#1d1e27",
+        "text": "#ececf3",
+        "muted": "#9c9db0",
+        "border": "#33354a",
+        "strong": "#444763",
+        "field": "#4b4e6a",
+        "button": "#272838",
+        "hover": "#30324a",
+        "accent": "#8b6cff",
+        "accent2": "#22c3ff",
+        "green": "#2fd08a",
+        "amber": "#ffb547",
+        "danger": "#ef4b5c",
+        "selection": "rgba(139, 108, 255, 0.35)",
+        "selected": "#ffffff",
+        "meter": "#13141a",
+        "tick": "#5a5d78",
+        "grid": "#2a2e38",
+        "zero": "#4a5060",
+        "axis": "#7a8090",
+        "off": "#6b7080",
+        "idle": "#5a6070",
+    },
+    "light": {
+        "window": "#f3f4fb",
+        "base": "#ffffff",
+        "alt": "#f7f7fd",
+        "card": "#ffffff",
+        "text": "#1c1d29",
+        "muted": "#6b6d80",
+        "border": "#dcdeec",
+        "strong": "#bdb3f5",
+        "field": "#c4c6dc",
+        "button": "#ffffff",
+        "hover": "#eceaff",
+        "accent": "#6a4cff",
+        "accent2": "#0aa7e6",
+        "green": "#1fa86c",
+        "amber": "#e0920f",
+        "danger": "#e03e50",
+        "selection": "rgba(106, 76, 255, 0.18)",
+        "selected": "#1c1d29",
+        "meter": "#e3e4ef",
+        "tick": "#a5a8c0",
+        "grid": "#e8e9f2",
+        "zero": "#c3c5d6",
+        "axis": "#6b6d80",
+        "off": "#a5a8bc",
+        "idle": "#a0a3b5",
+    },
 }
 
-SECTION_COLORS = {
-    "hw_in": COLORS["accent"],
-    "virt_in": COLORS["accent2"],
-    "hw_bus": COLORS["green"],
-    "virt_bus": COLORS["amber"],
-}
+COLORS = dict(THEMES["dark"])
+SECTIONS = {"hw_in": "accent", "virt_in": "accent2", "hw_bus": "green", "virt_bus": "amber"}
+
+
+def section_color(kind):
+    return COLORS[SECTIONS[kind]]
+
 
 STYLE = Template("""
 QMainWindow, QDialog { background: $window; }
@@ -36,13 +79,13 @@ QScrollArea, QScrollArea > QWidget > QWidget { background: $window; border: none
 QLabel { background: transparent; }
 QLabel#sub { color: $muted; font-size: 8pt; }
 QLabel#gain { font-family: monospace; font-weight: 600; }
-QLabel#section { font-weight: 800; font-size: 9pt; padding: 2px 4px; }
+QLabel#section { font-weight: 800; font-size: 9pt; padding: 2px 0; }
 QLabel#panelTitle { font-size: 14pt; font-weight: 800; }
 QLabel#warn { color: $amber; }
 QLabel#status { color: $muted; }
 
 QFrame#strip { background: $card; border: 1px solid $border; border-radius: 14px; }
-QFrame#strip:hover { border-color: #444763; }
+QFrame#strip:hover { border-color: $strong; }
 QFrame#strip[section="hw_in"] { border-top: 3px solid $accent; }
 QFrame#strip[section="virt_in"] { border-top: 3px solid $accent2; }
 QFrame#strip[section="hw_bus"] { border-top: 3px solid $green; }
@@ -64,6 +107,18 @@ QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0
     color: white; border: none; font-weight: 700; padding: 7px 18px; }
 QPushButton#primary:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #9b82ff, stop:1 #4dd0ff); }
 QPushButton#tool { font-weight: 600; padding: 6px 14px; }
+QToolBar { background: $window; border: none; padding: 6px 10px 2px 10px; spacing: 8px; }
+QToolBar QToolButton { background: $button; color: $text; border: 1px solid $border; border-radius: 9px;
+    padding: 6px 12px; font-weight: 600; }
+QToolBar QToolButton:hover { border-color: $accent; background: $hover; }
+QToolBar QToolButton:pressed { background: $accent; color: white; }
+QToolBar QToolButton#qt_toolbar_ext_button { padding: 2px; min-width: 18px; }
+QToolButton#reload[state="busy"] { color: $accent2; border-color: $accent2; }
+QToolButton#reload[state="ok"] { background: rgba(47, 208, 138, 0.18); border-color: $green; color: $green; }
+QToolButton#reload[state="error"] { background: rgba(239, 75, 92, 0.18); border-color: $danger; color: $danger; }
+QStatusBar { background: $window; color: $muted; }
+QStatusBar::item { border: none; }
+QStatusBar QLabel { color: $muted; font-size: 8.5pt; padding: 0 6px; }
 QPushButton#small { padding: 3px 4px; border-radius: 8px; }
 
 QPushButton#route { padding: 0; border-radius: 6px; font-size: 8.5pt; font-weight: 700; color: $muted; }
@@ -78,15 +133,12 @@ QPushButton#fx[active="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2
     border: none; color: white; }
 QPushButton#mute { font-weight: 800; }
 QPushButton#mute:checked { background: $danger; border-color: $danger; color: white; }
-QPushButton#monitor { padding: 0; font-size: 12pt; }
+QPushButton#monitor { padding: 0; }
 QPushButton#monitor:checked { background: $accent2; border-color: $accent2; }
 QFrame#monitorBox { background: $card; border: 1px solid $border; border-radius: 10px; }
 QPushButton#default { padding: 3px 2px; }
 QPushButton#default[active="true"] { background: rgba(47, 208, 138, 0.18); border-color: $green; color: $green;
     font-weight: 700; }
-QPushButton#reload[state="busy"] { color: $accent2; border-color: $accent2; }
-QPushButton#reload[state="ok"] { background: rgba(47, 208, 138, 0.18); border-color: $green; color: $green; }
-QPushButton#reload[state="error"] { background: rgba(239, 75, 92, 0.18); border-color: $danger; color: $danger; }
 
 QToolButton { background: $button; color: $text; border: 1px solid $border; border-radius: 8px; padding: 3px 9px; }
 QToolButton:hover { border-color: $accent; background: $hover; }
@@ -96,7 +148,7 @@ QToolButton#add:hover { background: $accent; color: white; }
 
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: $base; color: $text; border: 1px solid $border;
     border-radius: 8px; padding: 4px 8px; selection-background-color: $accent; }
-QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: #4b4e6a; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: $field; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: $accent; }
 QComboBox::drop-down { border: none; width: 18px; }
 QComboBox::down-arrow { image: url($res/chevron-down.svg); width: 10px; height: 10px; }
@@ -137,7 +189,7 @@ QListWidget { background: $base; color: $text; border: 1px solid $border; border
     outline: 0; }
 QListWidget::item { padding: 6px; border-radius: 8px; }
 QListWidget::item:hover { background: $hover; }
-QListWidget::item:selected { background: rgba(139, 108, 255, 0.35); color: white; }
+QListWidget::item:selected { background: $selection; color: $selected; }
 QListWidget#pickerList::item:selected { background: $hover; }
 QDialog#picker { background: $window; border: 1px solid $accent; border-radius: 12px; }
 
@@ -164,10 +216,22 @@ QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::su
     width: 0; height: 0; background: none; }
 QToolTip { background: $base; color: $text; border: 1px solid $accent; border-radius: 6px; padding: 4px; }
 QMessageBox QLabel { color: $text; }
-""").substitute(COLORS, res=RESOURCES)
+""")
 
 
-def apply_theme(app):
+def resolve_theme(name, app=None):
+    if name in THEMES:
+        return name
+    app = app or QApplication.instance()
+    hints = app.styleHints() if app is not None else None
+    if not hasattr(hints, "colorScheme"):
+        return "dark"
+    return "light" if hints.colorScheme() == Qt.ColorScheme.Light else "dark"
+
+
+def apply_theme(app, name="dark"):
+    COLORS.clear()
+    COLORS.update(THEMES[resolve_theme(name, app)])
     app.setStyle("Fusion")
     p = QPalette()
     roles = {
@@ -191,4 +255,4 @@ def apply_theme(app):
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText):
         p.setColor(QPalette.ColorGroup.Disabled, role, QColor(COLORS["muted"]))
     app.setPalette(p)
-    app.setStyleSheet(STYLE)
+    app.setStyleSheet(STYLE.substitute(COLORS, res=RESOURCES))

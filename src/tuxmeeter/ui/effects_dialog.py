@@ -7,6 +7,8 @@ from ..i18n import tr
 from ..labels import channel_name
 from ..presets import PresetError, effect_name, export_effects, import_effects
 from .files import ask_open, ask_save, safe_name
+from .icons import icon
+from .style import COLORS
 
 STEPS = 1000
 
@@ -295,7 +297,9 @@ class EffectsDialog(QtWidgets.QDialog):
         self.list.clear()
         for fx_cfg in self.chain:
             is_eq = fx_cfg["type"] == EQ_SLOT
-            item = QtWidgets.QListWidgetItem(("🎚  " if is_eq else "") + effect_name(fx_cfg["type"]))
+            item = QtWidgets.QListWidgetItem(effect_name(fx_cfg["type"]))
+            if is_eq:
+                item.setIcon(icon("equalizer", COLORS["amber"], size=16))
             item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable | QtCore.Qt.ItemFlag.ItemIsDragEnabled)
             item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsDropEnabled)
             enabled = self.strip.cfg["eq"]["enabled"] if is_eq else fx_cfg.get("enabled", True)
