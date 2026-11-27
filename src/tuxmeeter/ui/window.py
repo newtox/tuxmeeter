@@ -1,26 +1,50 @@
 import os
+import threading
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import desktop_entry
-from ..config import save_config
-from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, VIRT_BUSES, VIRT_INPUTS
+from ..config import channel_cfg, is_enabled, save_config
+from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc
 from ..i18n import available_languages, tr
 from ..labels import channel_name
-from ..pipewire import list_nodes
+from ..pipewire import get_default, list_nodes
 from ..presets import PresetError, export_settings, import_settings
 from ..voicemeeter import VoicemeeterError, import_voicemeeter
+from .channels_dialog import ChannelsDialog
 from .files import ask_open, ask_save
 from .strip import Strip
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
 
 
-class MainWindow(QtWidgets.QMainWindow):
-    def __init__(self, cfg, engine, linker):
+class DeviceScan(QtCore.QObject):
+    done = QtCore.Signal(object, object, str)
+
+    def __init__(self):
         super().__init__()
-        self.cfg, self.engine, self.linker = cfg, engine, linker
+        self.running = False
+
+    def start(self):
+        self.running = True
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        try:
+            nodes = list_nodes()
+            defaults = {kind: get_default(kind) for kind in ("sink", "source")}
+            result = (nodes, defaults, "")
+        except (RuntimeError, ValueError, OSError) as e:
+            result = (None, None, str(e) or e.__class__.__name__)
+        self.running = False
+        self.done.emit(*result)
+
+
+class MainWindow(QtWidgets.QMainWindow):
+    def __init__(self, cfg, engine, linker, devices=None):
+        super().__init__()
+        self.cfg, self.engine, self.linker, self.devices = cfg, engine, linker, devices
         self.status_note = ""
         self.restart_requested = False
         self.setWindowTitle(APP_NAME)
@@ -37,49 +61,33 @@ class MainWindow(QtWidgets.QMainWindow):
         root = QtWidgets.QVBoxLayout(central)
 
         top = QtWidgets.QHBoxLayout()
-        refresh = QtWidgets.QPushButton(tr("Reload devices"))
-        refresh.clicked.connect(self.refresh_devices)
+        self.reload_btn = QtWidgets.QPushButton(tr("Reload devices"))
+        self.reload_btn.setObjectName("reload")
+        self.reload_btn.clicked.connect(self.refresh_devices)
+        self.reload_btn.setMinimumWidth(240)
+        self.scan = DeviceScan()
+        self.scan.done.connect(self.on_scan_done)
+        self.spin_frame = 0
+        self.spin_timer = QtCore.QTimer(self)
+        self.spin_timer.setInterval(80)
+        self.spin_timer.timeout.connect(self.spin)
+        self.reset_timer = QtCore.QTimer(self)
+        self.reset_timer.setSingleShot(True)
+        self.reset_timer.setInterval(3000)
+        self.reset_timer.timeout.connect(self.reset_reload_button)
         self.status = QtWidgets.QLabel()
         self.status.setObjectName("sub")
-        top.addWidget(refresh)
+        top.addWidget(self.reload_btn)
         top.addStretch(1)
         top.addWidget(self.status)
         root.addLayout(top)
 
-        row = QtWidgets.QHBoxLayout()
-        row.setSpacing(5)
         self.strips = []
-        sections = [
-            (tr("HARDWARE INPUTS"), HW_INPUTS, "hw_in"),
-            (tr("VIRTUAL INPUTS"), VIRT_INPUTS, "virt_in"),
-            (tr("HARDWARE OUTPUTS"), HW_BUSES, "hw_bus"),
-            (tr("VIRTUAL OUTPUTS"), VIRT_BUSES, "virt_bus"),
-        ]
-        for n, (title, keys, kind) in enumerate(sections):
-            if n:
-                sep = QtWidgets.QFrame()
-                sep.setObjectName("sep")
-                sep.setFixedWidth(2)
-                row.addWidget(sep)
-            col = QtWidgets.QVBoxLayout()
-            label = QtWidgets.QLabel(title)
-            label.setObjectName("section")
-            col.addWidget(label)
-            strips_row = QtWidgets.QHBoxLayout()
-            for key in keys:
-                strip = Strip(self, key, kind)
-                self.strips.append(strip)
-                strips_row.addWidget(strip)
-            col.addLayout(strips_row, 1)
-            row.addLayout(col)
-        row.addStretch(1)
-
-        holder = QtWidgets.QWidget()
-        holder.setLayout(row)
-        scroll = QtWidgets.QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(holder)
-        root.addWidget(scroll, 1)
+        self.sources, self.sinks = [], []
+        self.scroll = QtWidgets.QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        root.addWidget(self.scroll, 1)
+        self.build_mixer()
 
         hint = QtWidgets.QLabel(
             tr("Assign programs to a virtual input with <b>Apps …</b> · pick <b>TuxMeeter-B1–B3</b> as the microphone "
@@ -110,6 +118,7 @@ class MainWindow(QtWidgets.QMainWindow):
         quit_action.setShortcut(QtGui.QKeySequence("Ctrl+Q"))
 
         view = self.menuBar().addMenu(tr("&View"))
+        view.addAction(tr("Channels …"), self.open_channels)
         lang_menu = view.addMenu(tr("Language"))
         group = QtGui.QActionGroup(self)
         for code, label in available_languages().items():
@@ -220,15 +229,145 @@ class MainWindow(QtWidgets.QMainWindow):
             self.restart_requested = True
             QtWidgets.QApplication.quit()
 
-    def refresh_devices(self):
-        try:
-            sources, sinks = list_nodes()
-        except (RuntimeError, ValueError) as e:
-            self.status_note = tr("Error: {error}", error=e)
+    def is_enabled(self, key):
+        return is_enabled(self.cfg, key)
+
+    def build_mixer(self):
+        for strip in self.strips:
+            for dialog in (strip.eq_dialog, strip.fx_dialog):
+                if dialog is not None:
+                    dialog.close()
+                    dialog.deleteLater()
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(5)
+        self.strips = []
+        sections = [
+            (tr("HARDWARE INPUTS"), HW_INPUTS, "hw_in"),
+            (tr("VIRTUAL INPUTS"), VIRT_INPUTS, "virt_in"),
+            (tr("HARDWARE OUTPUTS"), HW_BUSES, "hw_bus"),
+            (tr("VIRTUAL OUTPUTS"), VIRT_BUSES, "virt_bus"),
+        ]
+        first = True
+        for title, keys, kind in sections:
+            keys = [k for k in keys if self.is_enabled(k)]
+            if not keys:
+                continue
+            if not first:
+                sep = QtWidgets.QFrame()
+                sep.setObjectName("sep")
+                sep.setFixedWidth(2)
+                row.addWidget(sep)
+            first = False
+            col = QtWidgets.QVBoxLayout()
+            label = QtWidgets.QLabel(title)
+            label.setObjectName("section")
+            col.addWidget(label)
+            strips_row = QtWidgets.QHBoxLayout()
+            for key in keys:
+                strip = Strip(self, key, kind)
+                strip.set_devices(self.sources if kind == "hw_in" else self.sinks)
+                self.strips.append(strip)
+                strips_row.addWidget(strip)
+            col.addLayout(strips_row, 1)
+            row.addLayout(col)
+        if first:
+            empty = QtWidgets.QLabel(tr("All channels are hidden. Show them again under View → Channels …"))
+            empty.setObjectName("sub")
+            row.addWidget(empty)
+        row.addStretch(1)
+        holder = QtWidgets.QWidget()
+        holder.setLayout(row)
+        self.scroll.setWidget(holder)
+        self.update_live()
+
+    def open_channels(self):
+        ChannelsDialog(self).exec()
+
+    def set_channel_enabled(self, key, on):
+        if self.is_enabled(key) == on:
             return
+        if self.devices is not None and key in VIRT_INPUTS + VIRT_BUSES:
+            try:
+                self.devices.set_enabled(key, on)
+            except RuntimeError as e:
+                QtWidgets.QMessageBox.warning(self, APP_NAME, tr("Could not change {key}: {error}", key=key, error=e))
+                return
+        channel_cfg(self.cfg, key)["enabled"] = on
+        self.build_mixer()
+        self.changed(relink=True)
+
+    def refresh_devices(self):
+        if self.scan.running:
+            return
+        self.reset_timer.stop()
+        self.reload_btn.setEnabled(False)
+        self.set_reload_state("busy")
+        self.spin_frame = 0
+        self.spin()
+        self.spin_timer.start()
+        self.scan.start()
+
+    def spin(self):
+        frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+        self.reload_btn.setText(f"{frames[self.spin_frame % len(frames)]}  {tr('Searching for devices …')}")
+        self.spin_frame += 1
+
+    def set_reload_state(self, state):
+        self.reload_btn.setProperty("state", state)
+        self.reload_btn.style().unpolish(self.reload_btn)
+        self.reload_btn.style().polish(self.reload_btn)
+
+    def on_scan_done(self, nodes, defaults, error):
+        self.spin_timer.stop()
+        self.reload_btn.setEnabled(True)
+        if error:
+            self.reload_btn.setText("✗  " + tr("Reload failed"))
+            self.reload_btn.setToolTip(error)
+            self.set_reload_state("error")
+            self.status_note = tr("Error: {error}", error=error)
+            self.reset_timer.start()
+            return
+        sources, sinks = nodes
+        before = {n for n, _ in self.sources + self.sinks}
+        after = {n: d for n, d in sources + sinks}
+        added = [after[n] for n in after if n not in before] if before else []
+        removed = [n for n in before if n not in after]
+        self.sources, self.sinks = sources, sinks
+        self.linker.defaults.update(defaults)
         for strip in self.strips:
             strip.set_devices(sources if strip.kind == "hw_in" else sinks)
+        self.reload_btn.setText("✓  " + tr("{inputs} inputs, {outputs} outputs found",
+                                           inputs=len(sources), outputs=len(sinks)))
+        names = {n: d for n, d in sources + sinks}
+
+        def label(kind):
+            node = defaults.get(kind) or ""
+            if node.startswith(NODE_PREFIX):
+                return virt_desc(node[len(NODE_PREFIX):].upper())
+            return names.get(node, node or "–")
+
+        default_lines = [tr("Default output: {name}", name=label("sink")),
+                         tr("Default input: {name}", name=label("source"))]
+        self.reload_btn.setToolTip("\n".join(default_lines))
+        self.set_reload_state("ok")
+        notes = []
+        if added:
+            notes.append(tr("New: {names}", names=", ".join(added)))
+        if removed:
+            notes.append(tr("Gone: {names}", names=", ".join(removed)))
+        self.status_note = " · ".join(notes)
+        self.update_live()
         self.linker.poke()
+        self.reset_timer.start()
+
+    def reset_reload_button(self):
+        self.reload_btn.setText(tr("Reload devices"))
+        self.set_reload_state("")
+
+    def update_live(self):
+        defaults = dict(self.linker.defaults)
+        for strip in self.strips:
+            strip.update_live(defaults)
 
     def app_owner(self, key):
         for k in VIRT_INPUTS:
@@ -269,6 +408,7 @@ class MainWindow(QtWidgets.QMainWindow):
             strip.tick()
 
     def update_status(self):
+        self.update_live()
         c = self.engine.client
         try:
             load = c.cpu_load()

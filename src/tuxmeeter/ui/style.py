@@ -16,6 +16,11 @@ QPushButton#route[virt="true"]:checked { background: #2fb67c; border-color: #2fb
 QPushButton#mute:checked { background: #e5484d; border-color: #e5484d; }
 QPushButton#eq[active="true"] { background: #b8860b; border-color: #d4a017; color: white; }
 QPushButton#fx[active="true"] { background: #8a4fd6; border-color: #a06ae6; color: white; }
+QPushButton#default { padding: 4px 1px; }
+QPushButton#default[active="true"] { background: #1f6b4b; border-color: #2fb67c; color: white; }
+QPushButton#reload[state="busy"] { color: #9ec1ff; }
+QPushButton#reload[state="ok"] { background: #1f6b4b; border-color: #2fb67c; color: white; }
+QPushButton#reload[state="error"] { background: #6b1f24; border-color: #e5484d; color: white; }
 QPushButton#primary { background: #3d7eff; border-color: #3d7eff; color: white; padding: 6px; }
 QLabel#panelTitle { font-size: 13pt; font-weight: bold; background: transparent; }
 QLabel#warn { color: #f5a742; background: transparent; }

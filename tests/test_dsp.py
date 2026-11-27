@@ -95,3 +95,9 @@ def test_effect_chain_runs_in_order_and_bypasses():
     cfg["effects"].reverse()
     ch.refresh_effects()
     assert ch.effects[1] is first
+
+
+def test_channels_are_enabled_by_default():
+    from tuxmeeter.config import default_config, is_enabled
+    cfg = default_config()
+    assert all(is_enabled(cfg, k) for k in [*cfg["inputs"], *cfg["buses"]])

@@ -55,12 +55,20 @@ def normalize_effects(items):
 
 
 def default_channel(key):
-    ch = {"name": "", "device": "", "gain_db": 0.0, "mute": False, "eq": default_eq(), "effects": []}
+    ch = {"name": "", "enabled": True, "device": "", "gain_db": 0.0, "mute": False, "eq": default_eq(), "effects": []}
     if key in INPUTS:
         ch["routes"] = list(DEFAULT_ROUTES[key])
     if key in VIRT_INPUTS:
         ch["apps"] = []
     return ch
+
+
+def channel_cfg(cfg, key):
+    return cfg["inputs"][key] if key in INPUTS else cfg["buses"][key]
+
+
+def is_enabled(cfg, key):
+    return bool(channel_cfg(cfg, key).get("enabled", True))
 
 
 def default_config():

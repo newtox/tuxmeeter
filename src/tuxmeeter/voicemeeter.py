@@ -270,6 +270,19 @@ def import_voicemeeter(path, sources=(), sinks=()):
             target["eq"] = _eq(bus_eq[vm_index], b.get("EQon") == "1")
         if b.get("mono") == "1":
             target["effects"] = normalize_effects([{"type": "stereo_tools", "params": {"mono": True}}])
+    hidden = list(HW_INPUTS[len(hw_sources):]) + list(VIRT_INPUTS[len(virtual_sources):])
+    for i, key in enumerate(HW_BUSES, 1):
+        if i > n_a or not (device_name(out_devs, i) or labels.get(f"LabelBus{i}")):
+            hidden.append(key)
+    for i, key in enumerate(VIRT_BUSES, 1):
+        b = buses.get(n_a + i, {})
+        if i > n_b or (not labels.get(f"LabelVirtualBus{i}") and b.get("mute") == "1"):
+            hidden.append(key)
+    for key in hidden:
+        (cfg["inputs"] if key in cfg["inputs"] else cfg["buses"])[key]["enabled"] = False
+    if hidden:
+        notes.append(tr("Unused channels are hidden: {keys}. Show them under View → Channels …",
+                        keys=", ".join(hidden)))
     if n_a > len(HW_BUSES) or n_b > len(VIRT_BUSES):
         notes.append(tr("Voicemeeter has more outputs than TuxMeeter; the extra ones were skipped."))
 

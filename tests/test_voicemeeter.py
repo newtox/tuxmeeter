@@ -179,3 +179,8 @@ def test_rejects_other_files(tmp_path):
     path.write_text("<something/>")
     with pytest.raises(VoicemeeterError):
         import_voicemeeter(path)
+
+
+def test_unused_channels_are_hidden(result):
+    enabled = {k: ch["enabled"] for group in ("inputs", "buses") for k, ch in result.cfg[group].items()}
+    assert [k for k, on in enabled.items() if not on] == ["HW3", "A3", "A4", "A5", "B3"]

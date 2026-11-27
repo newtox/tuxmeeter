@@ -49,7 +49,7 @@ def run(argv):
     cfg = load_config()
     devices = VirtualDevices()
     try:
-        devices.create()
+        devices.create(cfg)
     except RuntimeError as e:
         devices.teardown()
         return fail(tr("Could not create the virtual devices:\n{error}", error=e))
@@ -61,7 +61,7 @@ def run(argv):
 
     linker = Linker(cfg)
     linker.start()
-    win = MainWindow(cfg, engine, linker)
+    win = MainWindow(cfg, engine, linker, devices)
     win.refresh_devices()
     win.show()
     QtCore.QTimer.singleShot(0, win.offer_app_menu)

@@ -1,3 +1,5 @@
+import html
+
 from PySide6 import QtCore, QtWidgets
 
 from ..constants import BUSES, HW_BUSES, VIRT_BUSES, virt_desc, virt_node
@@ -36,10 +38,10 @@ class Strip(QtWidgets.QFrame):
         v.addWidget(self.title)
 
         virtual = kind in ("virt_in", "virt_bus")
-        sub = QtWidgets.QLabel(virt_desc(key) if virtual else key)
-        sub.setObjectName("sub")
-        sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(sub)
+        self.sub = QtWidgets.QLabel(virt_desc(key) if virtual else key)
+        self.sub.setObjectName("sub")
+        self.sub.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(self.sub)
 
         self.combo = None
         if not virtual:
@@ -49,11 +51,11 @@ class Strip(QtWidgets.QFrame):
             self.combo.currentIndexChanged.connect(self.on_device)
             v.addWidget(self.combo)
         else:
-            default_btn = QtWidgets.QPushButton(tr("Set as default") if kind == "virt_in" else tr("Default"))
-            default_btn.setToolTip(tr("Make this the system-wide default output") if kind == "virt_in"
-                                   else tr("Make this the system-wide default microphone"))
-            default_btn.clicked.connect(self.on_make_default)
-            v.addWidget(default_btn)
+            self.default_btn = QtWidgets.QPushButton(tr("Set as default"))
+            self.default_btn.setObjectName("default")
+            self.default_btn.clicked.connect(self.on_make_default)
+            v.addWidget(self.default_btn)
+            self.show_default(False)
             if kind == "virt_in":
                 self.apps_btn = QtWidgets.QPushButton(tr("Apps …"))
                 self.apps_btn.setToolTip(tr("Choose the programs that play into this input"))
@@ -69,7 +71,13 @@ class Strip(QtWidgets.QFrame):
         if self.is_input:
             grid = QtWidgets.QGridLayout()
             grid.setSpacing(2)
-            for i, bus in enumerate(BUSES):
+            positions = {}
+            for bus in BUSES:
+                if not win.is_enabled(bus):
+                    continue
+                row = 0 if bus in HW_BUSES else 1
+                positions[bus] = (row, sum(1 for r, _ in positions.values() if r == row))
+            for bus, (row, col) in positions.items():
                 btn = QtWidgets.QPushButton(bus)
                 btn.setObjectName("route")
                 btn.setProperty("virt", bus in VIRT_BUSES)
@@ -77,7 +85,6 @@ class Strip(QtWidgets.QFrame):
                 btn.setChecked(bus in self.cfg["routes"])
                 btn.setToolTip(f"→ {channel_name(win.cfg['buses'][bus], bus)}")
                 btn.toggled.connect(lambda on, b=bus: self.on_route(b, on))
-                row, col = (0, i) if bus in HW_BUSES else (1, i - len(HW_BUSES))
                 grid.addWidget(btn, row, col)
             v.addLayout(grid)
 
@@ -122,9 +129,63 @@ class Strip(QtWidgets.QFrame):
         v.addWidget(self.mute)
 
     def sync_apps_label(self):
-        running = self.win.linker.running_apps
-        names = [running.get(a, a) for a in self.cfg["apps"]]
-        self.apps_label.setText(", ".join(names) if names else tr("no apps assigned"))
+        running = dict(self.win.linker.running_apps)
+        apps = self.cfg["apps"]
+        if not apps:
+            self.apps_label.setText(tr("no apps assigned"))
+            self.apps_label.setToolTip("")
+            self.apps_btn.setText(tr("Apps …"))
+            return
+        parts = []
+        for app in apps:
+            name = html.escape(running.get(app, app))
+            color = "#2fb67c" if app in running else "#5a6070"
+            parts.append(f'<span style="color:{color}">●</span> {name}')
+        self.apps_label.setText("<br>".join(parts))
+        self.apps_label.setToolTip(tr("● green: playing right now · ● grey: assigned, not playing"))
+        self.apps_btn.setText(tr("Apps ({n}) …", n=len(apps)))
+
+    def show_default(self, active):
+        if self.kind == "virt_in":
+            tip = tr("This is the system-wide default output") if active else tr(
+                "Make this the system-wide default output")
+        else:
+            tip = tr("This is the system-wide default microphone") if active else tr(
+                "Make this the system-wide default microphone")
+        self.default_btn.setText("✓ " + tr("Default") if active else tr("Set as default"))
+        self.default_btn.setToolTip(tip)
+        if self.default_btn.property("active") != active:
+            self.default_btn.setProperty("active", active)
+            self.default_btn.style().unpolish(self.default_btn)
+            self.default_btn.style().polish(self.default_btn)
+
+    def update_live(self, defaults):
+        if self.kind in ("virt_in", "virt_bus"):
+            kind = "sink" if self.kind == "virt_in" else "source"
+            self.show_default(defaults.get(kind) == virt_node(self.key))
+            if self.kind == "virt_in":
+                self.sync_apps_label()
+            return
+        kind = "source" if self.kind == "hw_in" else "sink"
+        device = self.cfg["device"]
+        is_default = bool(device) and defaults.get(kind) == device
+        if is_default:
+            text = f"{self.key} · ★ {tr('System default')}" if self.is_input else f"★ {tr('Default')}"
+        else:
+            text = self.key
+        self.sub.setText(text)
+        self.sub.setToolTip(tr("The selected device is the system-wide default") if is_default else "")
+
+    def contextMenuEvent(self, event):
+        menu = QtWidgets.QMenu(self)
+        hide = menu.addAction(tr("Hide channel"))
+        hide.setToolTip(tr("Show it again under View → Channels …"))
+        manage = menu.addAction(tr("Channels …"))
+        chosen = menu.exec(event.globalPos())
+        if chosen == hide:
+            self.win.set_channel_enabled(self.key, False)
+        elif chosen == manage:
+            self.win.open_channels()
 
     def open_apps_menu(self):
         menu = QtWidgets.QMenu(self)
@@ -168,7 +229,9 @@ class Strip(QtWidgets.QFrame):
     def on_make_default(self):
         kind = "sink" if self.kind == "virt_in" else "source"
         if try_run(["pactl", f"set-default-{kind}", virt_node(self.key)]):
+            self.win.linker.defaults[kind] = virt_node(self.key)
             self.win.status_note = tr("{device} is now the default", device=virt_desc(self.key))
+            self.win.update_live()
 
     def on_rename(self):
         text = self.title.text().strip()

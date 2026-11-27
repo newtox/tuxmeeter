@@ -2,6 +2,7 @@ import json
 import subprocess
 import threading
 
+from .config import is_enabled
 from .constants import APP_NAME, BUSES, INPUTS, NODE_PREFIX, PORT_TAG, VIRT_BUSES, VIRT_INPUTS, virt_desc, virt_node
 from .i18n import tr
 
@@ -22,7 +23,7 @@ def try_run(cmd):
 
 class VirtualDevices:
     def __init__(self):
-        self.modules = []
+        self.modules = {}
 
     def purge(self):
         for line in run(["pactl", "list", "short", "modules"]).splitlines():
@@ -30,26 +31,51 @@ class VirtualDevices:
             if len(cols) > 2 and NODE_PREFIX in cols[2]:
                 try_run(["pactl", "unload-module", cols[0]])
 
-    def load(self, *args):
-        self.modules.append(run(["pactl", "load-module", *args]).strip())
+    def load(self, key):
+        if key in self.modules:
+            return
+        args = ["module-null-sink"]
+        if key in VIRT_BUSES:
+            args.append("media.class=Audio/Source/Virtual")
+        args += [f"sink_name={virt_node(key)}", "channel_map=front-left,front-right",
+                 f"sink_properties=device.description={virt_desc(key)}"]
+        self.modules[key] = run(["pactl", "load-module", *args]).strip()
 
-    def create(self):
-        self.purge()
-        defaults = {kind: run(["pactl", f"get-default-{kind}"]).strip() for kind in ("sink", "source")}
-        for key in VIRT_INPUTS:
-            self.load("module-null-sink", f"sink_name={virt_node(key)}", "channel_map=front-left,front-right",
-                      f"sink_properties=device.description={virt_desc(key)}")
-        for key in VIRT_BUSES:
-            self.load("module-null-sink", "media.class=Audio/Source/Virtual", f"sink_name={virt_node(key)}",
-                      "channel_map=front-left,front-right", f"sink_properties=device.description={virt_desc(key)}")
+    def unload(self, key):
+        mid = self.modules.pop(key, None)
+        if mid:
+            try_run(["pactl", "unload-module", mid])
+
+    def keep_defaults(self, action):
+        defaults = {kind: get_default(kind) for kind in ("sink", "source")}
+        action()
         for kind, name in defaults.items():
             if name and not name.startswith(NODE_PREFIX):
                 try_run(["pactl", f"set-default-{kind}", name])
 
+    def create(self, cfg):
+        self.purge()
+
+        def load_enabled():
+            for key in VIRT_INPUTS + VIRT_BUSES:
+                if is_enabled(cfg, key):
+                    self.load(key)
+
+        self.keep_defaults(load_enabled)
+
+    def set_enabled(self, key, on):
+        self.keep_defaults(lambda: self.load(key) if on else self.unload(key))
+
     def teardown(self):
-        for mid in reversed(self.modules):
-            try_run(["pactl", "unload-module", mid])
-        self.modules.clear()
+        for key in reversed(list(self.modules)):
+            self.unload(key)
+
+
+def get_default(kind):
+    try:
+        return run(["pactl", f"get-default-{kind}"]).strip()
+    except RuntimeError:
+        return ""
 
 
 def list_nodes():
@@ -104,6 +130,7 @@ class Linker(threading.Thread):
         self.error = ""
         self.running_apps = {}
         self.released = set()
+        self.defaults = {"sink": "", "source": ""}
 
     def poke(self):
         self.wake.set()
@@ -114,6 +141,7 @@ class Linker(threading.Thread):
 
     def run(self):
         while not self.stopped.is_set():
+            self.defaults = {kind: get_default(kind) for kind in ("sink", "source")}
             try:
                 self.apply_apps()
                 self.reconcile()
@@ -142,10 +170,13 @@ class Linker(threading.Thread):
         outs, ins = self.ports("-o"), self.ports("-i")
         own_in = {p.rpartition(":")[2]: p for p in ins if p.rpartition(":")[2].startswith(PORT_TAG)}
         own_out = {p.rpartition(":")[2]: p for p in outs if p.rpartition(":")[2].startswith(PORT_TAG)}
+
         def of_node(ports, node):
             return [p for p in ports if p.rpartition(":")[0] == node]
         pairs = set()
         for key in INPUTS:
+            if not is_enabled(self.cfg, key):
+                continue
             dst_l, dst_r = own_in.get(f"{PORT_TAG}in_{key}_L"), own_in.get(f"{PORT_TAG}in_{key}_R")
             if key in VIRT_INPUTS:
                 src = [p for p in of_node(outs, virt_node(key)) if "monitor" in p.rpartition(":")[2]]
@@ -156,6 +187,8 @@ class Linker(threading.Thread):
             if src_l and dst_l and dst_r:
                 pairs.update({(src_l, dst_l), (src_r, dst_r)})
         for key in BUSES:
+            if not is_enabled(self.cfg, key):
+                continue
             src_l, src_r = own_out.get(f"{PORT_TAG}out_{key}_L"), own_out.get(f"{PORT_TAG}out_{key}_R")
             node = virt_node(key) if key in VIRT_BUSES else self.cfg["buses"][key]["device"]
             dst_l, dst_r = split_lr(of_node(ins, node) if node else [])
@@ -181,7 +214,8 @@ class Linker(threading.Thread):
         return streams
 
     def apply_apps(self):
-        owner = {app: virt_node(k) for k in VIRT_INPUTS for app in self.cfg["inputs"][k].get("apps", [])}
+        owner = {app: virt_node(k) for k in VIRT_INPUTS if is_enabled(self.cfg, k)
+                 for app in self.cfg["inputs"][k].get("apps", [])}
         released, self.released = self.released, set()
         streams = self.app_streams()
         self.running_apps = {key: name for _, key, name, _ in streams}
@@ -192,7 +226,7 @@ class Linker(threading.Thread):
                 try_run(["pactl", "move-sink-input", index, target])
             elif not target and key in released and sink.startswith(NODE_PREFIX):
                 if fallback is None:
-                    fallback = run(["pactl", "get-default-sink"]).strip()
+                    fallback = get_default("sink")
                     if fallback.startswith(NODE_PREFIX):
                         fallback = ""
                 if fallback:

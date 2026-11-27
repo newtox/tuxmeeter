@@ -35,12 +35,18 @@ class Engine:
             for key in INPUTS:
                 left, right = self.in_ports[key]
                 ch = self.inputs[key]
+                if not ch.cfg.get("enabled", True):
+                    continue
                 y = ch.process(np.array((left.get_array(), right.get_array()), dtype=np.float64))
                 for b in ch.routes:
                     acc[b] += y
             for i, key in enumerate(BUSES):
-                y = np.clip(self.buses[key].process(acc[i]), -1.0, 1.0)
                 left, right = self.out_ports[key]
+                if not self.buses[key].cfg.get("enabled", True):
+                    left.get_array().fill(0)
+                    right.get_array().fill(0)
+                    continue
+                y = np.clip(self.buses[key].process(acc[i]), -1.0, 1.0)
                 left.get_array()[:] = y[0]
                 right.get_array()[:] = y[1]
         except Exception:
