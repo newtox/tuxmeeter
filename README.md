@@ -15,6 +15,8 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
 - Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
+- **Hide unused channels**; hidden virtual channels also disappear from the system sound settings
+- **Live status**: which device is the system default, which assigned apps are playing, and an animated device reload that shows what it found
 - **Parametric EQ** with up to 32 bands and preamp on every channel and output (bell, shelves, high-/low-/band-pass, notch) with a frequency response curve
 - **Effect chain** on every channel and output with 24 effects in the style of EasyEffects (compressor, gate, noise reduction, deesser, reverb, pitch …), reorderable and bypassable
 - **Import and export** of EQ presets (TuxMeeter, Equalizer APO / AutoEQ, EasyEffects), effect chains (TuxMeeter, EasyEffects) and the complete mixer settings
@@ -116,6 +118,13 @@ Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import a
 
 ![Equalizer](docs/equalizer.png)
 
+## Channels and status
+
+- **Hide channels** you don't use under *View → Channels …* or by right-clicking a channel. A hidden virtual channel (e.g. `TuxMeeter-V3`) is removed from PipeWire, so it no longer shows up in the system sound settings or in apps. Tick it again to bring it back.
+- **Default device**: virtual channels show **✓ Default** when they are the system-wide default output or microphone; otherwise the button sets them as default. Hardware channels show **★** under their name when their device is the system default.
+- **Apps**: below **Apps (n) …** you see the assigned programs; a green dot means the program is playing right now, a grey one means it is assigned but silent.
+- **Reload devices** shows a spinner while it searches and then how many inputs and outputs it found, plus newly connected or removed devices. Hover over the button to see the current default devices.
+
 ## Coming from Voicemeeter
 
 In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, open *File → Import Voicemeeter settings …* and pick that `.xml` file. TuxMeeter shows what it will import and restarts afterwards.
@@ -126,6 +135,7 @@ In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, 
 | Virtual inputs, and hardware inputs without a device (e.g. a strip called “Spotify”) | V1–V5; a strip named like a program gets that program assigned under **Apps …** |
 | A1–A5, B1–B3 | A1–A5, B1–B3 |
 | Labels, routing, faders, mute, mono | the same |
+| Channels without a device or name | hidden (show them under *View → Channels …*) |
 | Channel EQ and bus EQ | EQ |
 | Compressor, gate, denoiser, input gain, pitch, karaoke | effects in the channel's FX chain |
 
@@ -213,6 +223,7 @@ src/tuxmeeter/
 └── ui/
     ├── window.py     main window
     ├── strip.py      channel strip
+    ├── channels_dialog.py  show and hide channels
     ├── eq_dialog.py  EQ window
     ├── effects_dialog.py  effect chain, effect picker and parameters
     ├── files.py      file dialogs for presets
