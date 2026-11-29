@@ -97,7 +97,7 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 def default_config():
     cfg = {"language": "en", "theme": "dark", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False,
            "close_to_tray": True, "tray_hint_shown": False, "window": None,
-           "defaults": {"sink": None, "source": None},
+           "defaults": {"sink": None, "source": None}, "update_check": True, "skipped_version": "",
            "monitor": {"bus": "A1", "gain_db": -6.0},
            "inputs": {k: default_channel(k) for k in INPUTS}, "buses": {k: default_channel(k) for k in BUSES}}
     for key in HIDDEN_BY_DEFAULT:
@@ -122,7 +122,9 @@ def merge_config(stored, base=None):
     window = stored.get("window")
     if isinstance(window, list) and len(window) == 2 and all(isinstance(v, int) and v > 0 for v in window):
         cfg["window"] = list(window)
-    for flag in ("menu_entry_asked", "close_to_tray", "tray_hint_shown"):
+    if isinstance(stored.get("skipped_version"), str):
+        cfg["skipped_version"] = stored["skipped_version"]
+    for flag in ("menu_entry_asked", "close_to_tray", "tray_hint_shown", "update_check"):
         cfg[flag] = bool(stored.get(flag, cfg[flag]))
     monitor = stored.get("monitor")
     if isinstance(monitor, dict):

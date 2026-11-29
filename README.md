@@ -24,6 +24,7 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **Import and export** of EQ presets (TuxMeeter, Equalizer APO / AutoEQ, EasyEffects), effect chains (TuxMeeter, EasyEffects) and the complete mixer settings
 - **Import of Voicemeeter settings** (Standard, Banana, Potato) to move your Windows setup over
 - Dark, light and system theme; the window fits itself to the channels you show
+- **Updates itself**: the AppImage finds new releases and installs them with one click
 - English and German interface
 
 ## Requirements
@@ -143,6 +144,16 @@ The monitor signal is taken before the channel fader, so you still hear yourself
 - Starting TuxMeeter a second time brings the running window to the front.
 - If you move the AppImage, the autostart entry is updated the next time you start it.
 
+## Updates
+
+The AppImage checks GitHub for a new release a few seconds after it starts. If there is one, it asks whether to install it: TuxMeeter downloads the new AppImage, checks it against the release checksum, replaces the old file and restarts. If the file name contains the version, the new file gets the new version in its name, and the menu entry and the autostart entry are moved to it.
+
+- *Help → Check for updates …* checks right away
+- *Help → Check for updates at start* turns the automatic check off
+- *Skip this version* hides an update until the next one comes out
+- When TuxMeeter starts hidden in the tray, the update shows up as a tray notification and the dialog opens when you open the window
+- Installed with `install.sh`, TuxMeeter only tells you about the new version; update it the same way you installed it
+
 ## Coming from Voicemeeter
 
 In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, open *File → Import Voicemeeter settings …* and pick that `.xml` file. TuxMeeter shows what it will import and restarts afterwards.
@@ -243,6 +254,7 @@ src/tuxmeeter/
 ├── effects/        effect implementations (dynamics, tone, space, spectral)
 ├── presets.py      import/export of EQ presets, effect chains and settings
 ├── voicemeeter.py  import of Voicemeeter settings
+├── updater.py      update check and AppImage self-update
 ├── engine.py       JACK client
 ├── mixer.py        mixing, routing and monitoring
 ├── pipewire.py     virtual devices, links and app assignment
@@ -255,6 +267,7 @@ src/tuxmeeter/
     ├── effects_dialog.py  effect chain, effect picker and parameters
     ├── files.py      file dialogs for presets
     ├── tray.py       tray icon
+    ├── update.py     update dialog
     ├── widgets.py    fader, level meter, EQ curve
     ├── icons.py      SVG icons
     └── style.py      stylesheet and themes

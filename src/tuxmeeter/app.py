@@ -8,7 +8,7 @@ import time
 
 from PySide6 import QtCore, QtNetwork, QtWidgets
 
-from . import __version__, desktop_entry
+from . import __version__, desktop_entry, updater
 from .config import load_config, load_theme, save_config
 from .constants import APP_ID, APP_NAME, RUNTIME_DIR
 from .engine import Engine
@@ -138,6 +138,13 @@ def run(argv):
         os.close(lock)
     if win.restart_requested:
         server.close()
+        if win.update_path:
+            args = [a for a in argv[1:] if a != "--minimized"]
+            env = updater.clean_environment(os.environ)
+            env.pop("TUXMEETER_PWJACK", None)
+            if env.pop("TUXMEETER_QUANTUM", None):
+                env.pop("PIPEWIRE_QUANTUM", None)
+            os.execve(win.update_path, [win.update_path, *args], env)
         args = [a for a in argv[1:] if a != "--minimized"]
         os.environ.pop("TUXMEETER_PWJACK", None)
         if os.environ.pop("TUXMEETER_QUANTUM", None):

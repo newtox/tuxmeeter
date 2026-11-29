@@ -18,6 +18,7 @@ from .files import ask_open, ask_save
 from .icons import SECTION_ICONS, icon, pixmap
 from .strip import Strip
 from .style import COLORS, apply_theme, section_color
+from .update import Updater
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
 REPO_URL = "https://github.com/newtox/tuxmeeter"
@@ -54,6 +55,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cfg, self.engine, self.linker, self.devices = cfg, engine, linker, devices
         self.status_note = ""
         self.restart_requested = False
+        self.update_path = None
+        self.updater = Updater(self)
         self.tray = None
         self.fitted = False
         self.reload_state = ""
@@ -111,6 +114,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status_timer = QtCore.QTimer(self)
         self.status_timer.timeout.connect(self.update_status)
         self.status_timer.start(1000)
+        if cfg["update_check"]:
+            QtCore.QTimer.singleShot(8000, lambda: self.updater.check_now(manual=False))
 
     def build_toolbar(self):
         bar = QtWidgets.QToolBar(tr("Toolbar"))
@@ -218,6 +223,13 @@ class MainWindow(QtWidgets.QMainWindow):
         help_menu = bar.addMenu(tr("&Help"))
         self.github_action = help_menu.addAction(
             tr("Project on GitHub"), lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(REPO_URL)))
+        help_menu.addSeparator()
+        help_menu.addAction(tr("Check for updates …"), lambda: self.updater.check_now(manual=True))
+        auto = help_menu.addAction(tr("Check for updates at start"))
+        auto.setCheckable(True)
+        auto.setChecked(self.cfg["update_check"])
+        auto.toggled.connect(self.set_update_check)
+        help_menu.addSeparator()
         self.about_action = help_menu.addAction(tr("About {app}", app=APP_NAME), self.show_about)
 
     def apply_icons(self):
@@ -229,6 +241,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.set_reload_state(self.reload_state)
         if not self.spin_timer.isActive():
             self.paint_reload_icon()
+
+    def set_update_check(self, on):
+        self.cfg["update_check"] = on
+        self.schedule_save()
 
     def show_about(self):
         QtWidgets.QMessageBox.about(
@@ -485,6 +501,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.setWindowState(self.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
         self.raise_()
         self.activateWindow()
+        self.updater.show_pending()
 
     def quit_app(self):
         QtWidgets.QApplication.quit()

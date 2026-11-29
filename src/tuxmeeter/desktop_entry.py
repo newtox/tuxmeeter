@@ -72,6 +72,18 @@ def remove():
     _refresh()
 
 
+def retarget(old, new):
+    if is_installed(old):
+        entry_path().write_text(render(new), "utf-8")
+        _refresh()
+    try:
+        autostart = autostart_path().read_text("utf-8")
+    except OSError:
+        return
+    if quote_exec(old) in autostart:
+        enable_autostart([str(new)])
+
+
 def config_home():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
