@@ -210,8 +210,8 @@ pytest
 2. Tag and push:
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 GitHub Actions runs the tests, builds the AppImage and the source archive, and publishes the release with generated notes.
