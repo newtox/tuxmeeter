@@ -45,6 +45,51 @@ def test_virtual_devices_only_for_enabled_channels(monkeypatch):
     assert ["pactl", "set-default-sink", "alsa_output.speakers"] in calls
 
 
+def fake_pactl(monkeypatch, defaults):
+    from tuxmeeter import pipewire
+
+    calls = []
+
+    def fake_run(cmd):
+        calls.append(cmd)
+        if cmd[:2] == ["pactl", "load-module"]:
+            return str(len(calls))
+        for kind, name in defaults.items():
+            if cmd[:2] == ["pactl", f"get-default-{kind}"]:
+                return name
+        return ""
+
+    monkeypatch.setattr(pipewire, "run", fake_run)
+    monkeypatch.setattr(pipewire, "try_run", lambda cmd: calls.append(cmd) or True)
+    return calls
+
+
+def test_saved_defaults_are_set_again_at_start(monkeypatch):
+    from tuxmeeter import pipewire
+    from tuxmeeter.config import default_config
+
+    calls = fake_pactl(monkeypatch, {"sink": "alsa_output.speakers", "source": "alsa_input.rode"})
+    cfg = default_config()
+    cfg["defaults"] = {"sink": "V1", "source": "B1"}
+    pipewire.VirtualDevices().create(cfg)
+    assert ["pactl", "set-default-sink", "tuxmeeter_v1"] in calls
+    assert ["pactl", "set-default-source", "tuxmeeter_b1"] in calls
+    assert ["pactl", "set-default-sink", "alsa_output.speakers"] not in calls
+
+
+def test_hidden_saved_default_keeps_the_system_default(monkeypatch):
+    from tuxmeeter import pipewire
+    from tuxmeeter.config import default_config
+
+    calls = fake_pactl(monkeypatch, {"sink": "alsa_output.speakers", "source": "alsa_input.rode"})
+    cfg = default_config()
+    cfg["defaults"] = {"sink": "V3", "source": None}
+    cfg["inputs"]["V3"]["enabled"] = False
+    pipewire.VirtualDevices().create(cfg)
+    assert ["pactl", "set-default-sink", "alsa_output.speakers"] in calls
+    assert ["pactl", "set-default-source", "alsa_input.rode"] in calls
+
+
 @pytest.mark.parametrize(("props", "exe", "expected"), [
     ({"application.name": "Firefox", "application.process.binary": "firefox"}, "", ("firefox", "Firefox")),
     ({"application.name": "null", "application.process.binary": "null", "application.process.id": "42"},

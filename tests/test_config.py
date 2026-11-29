@@ -17,3 +17,8 @@ def test_invalid_theme_and_window_are_ignored():
     cfg = merge_config({"theme": "neon", "window": [0, "x"]})
     assert cfg["theme"] == "dark"
     assert cfg["window"] is None
+
+
+def test_saved_defaults_are_validated():
+    cfg = merge_config({"defaults": {"sink": "V2", "source": "A1"}})
+    assert cfg["defaults"] == {"sink": "V2", "source": None}

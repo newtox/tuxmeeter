@@ -7,7 +7,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import __version__, desktop_entry
 from ..config import BUFFER_SIZES, channel_cfg, is_enabled, save_config
-from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc
+from ..constants import APP_NAME, HW_BUSES, HW_INPUTS, NODE_PREFIX, VIRT_BUSES, VIRT_INPUTS, virt_desc, virt_node
 from ..i18n import available_languages, tr
 from ..labels import channel_name, labeled
 from ..pipewire import get_default, list_nodes
@@ -57,6 +57,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tray = None
         self.fitted = False
         self.reload_state = ""
+        self.seen_defaults = {}
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QtGui.QIcon(str(ICON_PATH)))
         self.setMinimumWidth(MIN_WIDTH)
@@ -311,7 +312,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def apply_imported(self, new):
         new["language"] = self.cfg["language"]
-        for key in ("menu_entry_asked", "theme", "window"):
+        for key in ("menu_entry_asked", "theme", "window", "defaults"):
             new[key] = self.cfg.get(key)
         self.cfg.clear()
         self.cfg.update(new)
@@ -669,8 +670,23 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def update_live(self):
         defaults = dict(self.linker.defaults)
+        self.remember_defaults(defaults)
         for strip in self.strips:
             strip.update_live(defaults)
+
+    def remember_defaults(self, defaults):
+        for kind, keys in (("sink", VIRT_INPUTS), ("source", VIRT_BUSES)):
+            name = defaults.get(kind, "")
+            if not name or name == self.seen_defaults.get(kind):
+                continue
+            first = kind not in self.seen_defaults
+            self.seen_defaults[kind] = name
+            key = next((k for k in keys if virt_node(k) == name), None)
+            if first and key is None:
+                continue
+            if self.cfg["defaults"].get(kind) != key:
+                self.cfg["defaults"][kind] = key
+                self.schedule_save()
 
     def app_owner(self, key):
         for k in VIRT_INPUTS:

@@ -126,7 +126,7 @@ Presets are saved to `~/.config/tuxmeeter/presets` by default. When you import a
 ## Channels and status
 
 - **Hide channels** you don't use under *Audio → Channels …* (Ctrl+K), with the **Channels …** button or by right-clicking a channel. On first start HW3, A3–A5 and B3 are hidden. A hidden virtual channel (e.g. `TuxMeeter-V3`) is removed from PipeWire, so it no longer shows up in the system sound settings or in apps. Tick it again to bring it back.
-- **Default device**: virtual channels show **✓ Default** when they are the system-wide default output or microphone; otherwise the button sets them as default. Hardware channels show **★** under their name when their device is the system default.
+- **Default device**: virtual channels show **✓ Default** when they are the system-wide default output or microphone; otherwise the button sets them as default. TuxMeeter remembers that choice and makes the virtual device the default again every time it starts, because the device doesn't exist while TuxMeeter isn't running. Hardware channels show **★** under their name when their device is the system default.
 - **Apps**: below **Apps (n) …** you see the assigned programs; a green dot means the program is playing right now, a grey one means it is assigned but silent.
 - **Reload devices** (F5) shows a spinner while it searches and then how many inputs and outputs it found, plus newly connected or removed devices. Hover over the button to see the current default devices.
 

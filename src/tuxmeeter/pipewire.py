@@ -63,7 +63,17 @@ class VirtualDevices:
                 if is_enabled(cfg, key):
                     self.load(key)
 
-        self.keep_defaults(load_enabled)
+        before = {kind: get_default(kind) for kind in ("sink", "source")}
+        load_enabled()
+        self.restore_defaults(cfg, before)
+
+    def restore_defaults(self, cfg, before):
+        for kind in ("sink", "source"):
+            wanted = cfg.get("defaults", {}).get(kind)
+            if wanted in self.modules:
+                try_run(["pactl", f"set-default-{kind}", virt_node(wanted)])
+            elif before[kind] and not before[kind].startswith(NODE_PREFIX):
+                try_run(["pactl", f"set-default-{kind}", before[kind]])
 
     def set_enabled(self, key, on):
         self.keep_defaults(lambda: self.load(key) if on else self.unload(key))

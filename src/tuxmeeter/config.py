@@ -1,6 +1,16 @@
 import json
 
-from .constants import BAND_DEFAULTS, BUSES, CONFIG_DIR, CONFIG_FILE, DEFAULT_ROUTES, HW_BUSES, INPUTS, VIRT_INPUTS
+from .constants import (
+    BAND_DEFAULTS,
+    BUSES,
+    CONFIG_DIR,
+    CONFIG_FILE,
+    DEFAULT_ROUTES,
+    HW_BUSES,
+    INPUTS,
+    VIRT_BUSES,
+    VIRT_INPUTS,
+)
 
 BAND_TYPES = ("peak", "lowshelf", "highshelf", "highpass", "lowpass", "bandpass", "notch")
 MAX_BANDS = 32
@@ -87,6 +97,7 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 def default_config():
     cfg = {"language": "en", "theme": "dark", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False,
            "close_to_tray": True, "tray_hint_shown": False, "window": None,
+           "defaults": {"sink": None, "source": None},
            "monitor": {"bus": "A1", "gain_db": -6.0},
            "inputs": {k: default_channel(k) for k in INPUTS}, "buses": {k: default_channel(k) for k in BUSES}}
     for key in HIDDEN_BY_DEFAULT:
@@ -104,6 +115,10 @@ def merge_config(stored, base=None):
         cfg["buffer"] = stored["buffer"]
     if stored.get("theme") in THEMES:
         cfg["theme"] = stored["theme"]
+    defaults = stored.get("defaults") if isinstance(stored.get("defaults"), dict) else {}
+    for kind, keys in (("sink", VIRT_INPUTS), ("source", VIRT_BUSES)):
+        if defaults.get(kind) in keys:
+            cfg["defaults"][kind] = defaults[kind]
     window = stored.get("window")
     if isinstance(window, list) and len(window) == 2 and all(isinstance(v, int) and v > 0 for v in window):
         cfg["window"] = list(window)
