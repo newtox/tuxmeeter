@@ -134,6 +134,9 @@ QPushButton#fx[active="true"] { background: qlineargradient(x1:0, y1:0, x2:1, y2
 QPushButton#mute { font-weight: 800; }
 QPushButton#mute:checked { background: $danger; border-color: $danger; color: white; }
 QPushButton#monitor { padding: 0; }
+QPushButton#solo { padding: 0; font-weight: 800; }
+QPushButton#solo:checked { background: $amber; border-color: $amber; color: #1c1d29; }
+QPushButton#mute[silenced="true"] { border-color: $amber; color: $amber; }
 QPushButton#monitor:checked { background: $accent2; border-color: $accent2; }
 QFrame#monitorBox { background: $card; border: 1px solid $border; border-radius: 10px; }
 QPushButton#default { padding: 3px 2px; }

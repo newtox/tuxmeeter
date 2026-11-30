@@ -14,7 +14,7 @@ A mixer for Linux in the style of Voicemeeter Potato. It creates virtual inputs 
 - **5 virtual inputs** `TuxMeeter-V1` to `V5` (Desktop, Browser, Music, Game, Voice chat). Assign programs like Firefox or Spotify with **Apps …**; TuxMeeter remembers the assignment and moves the app back every time it starts
 - **5 hardware outputs** A1–A5 for headphones, speakers, headsets …
 - **3 virtual outputs** `TuxMeeter-B1` to `B3`, which show up as microphones in Discord, OBS etc.
-- Routing matrix on every input, faders from −60 to +12 dB, mute and level meters
+- Routing matrix on every input, faders from −60 to +12 dB, mute, solo and level meters
 - **Monitoring**: switch on the headphone button on any input or virtual output to hear it on an output of your choice at its own volume
 - **Start at login** hidden in the tray, close to tray, single instance
 - **Hide unused channels**; hidden virtual channels also disappear from the system sound settings
@@ -137,6 +137,10 @@ Every input and every virtual output has a headphone button. Channels with it sw
 
 The monitor signal is taken before the channel fader, so you still hear yourself when you pull the fader down; muting the channel also mutes the monitor. *Audio → Stop listening on all channels* (Ctrl+L) switches every headphone button off at once.
 
+## Solo
+
+The **S** button on an input mutes all other inputs while it is on, like *Solo* in Voicemeeter. You can solo several inputs at once; the inputs muted by solo show an orange **MUTE** frame. *Audio → Turn off solo on all channels* (Ctrl+Shift+S) switches them all off again.
+
 ## Autostart and tray
 
 - *File → Start at login* (also in the tray menu) adds TuxMeeter to your desktop's autostart. It then starts hidden in the tray, and waits for PipeWire if it isn't ready yet.
@@ -163,7 +167,7 @@ In Voicemeeter, save your settings with *Menu → Save Settings*. In TuxMeeter, 
 | Hardware inputs with a device | HW1–HW3, matched to your Linux devices by name |
 | Virtual inputs, and hardware inputs without a device (e.g. a strip called “Spotify”) | V1–V5; a strip named like a program gets that program assigned under **Apps …** |
 | A1–A5, B1–B3 | A1–A5, B1–B3 |
-| Labels, routing, faders, mute, mono | the same |
+| Labels, routing, faders, mute, solo, mono | the same |
 | Channels without a device or name | hidden (show them under *Audio → Channels …*) |
 | Channel EQ and bus EQ | EQ |
 | Monitor bus | Listen on |

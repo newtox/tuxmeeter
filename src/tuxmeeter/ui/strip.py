@@ -154,6 +154,16 @@ class Strip(QtWidgets.QFrame):
         bottom = QtWidgets.QHBoxLayout()
         bottom.setSpacing(4)
         bottom.addWidget(self.mute, 1)
+        self.solo_btn = None
+        if self.is_input:
+            self.solo_btn = QtWidgets.QPushButton("S")
+            self.solo_btn.setObjectName("solo")
+            self.solo_btn.setCheckable(True)
+            self.solo_btn.setFixedSize(BUTTON_HEIGHT + 2, BUTTON_HEIGHT + 2)
+            self.solo_btn.setChecked(bool(self.cfg.get("solo")))
+            self.solo_btn.setToolTip(tr("Solo: mute all other inputs while this is on"))
+            self.solo_btn.toggled.connect(self.on_solo)
+            bottom.addWidget(self.solo_btn)
         self.monitor_btn = None
         if self.is_input or kind == "virt_bus":
             self.monitor_btn = QtWidgets.QPushButton()
@@ -321,6 +331,19 @@ class Strip(QtWidgets.QFrame):
         bus = self.win.cfg["monitor"]["bus"]
         target = labeled(self.win.cfg["buses"][bus], bus)
         self.monitor_btn.setToolTip(tr("Listen to this channel on {output}", output=target))
+
+    def on_solo(self, on):
+        self.cfg["solo"] = on
+        self.win.sync_solo()
+        self.win.changed()
+
+    def show_silenced(self, on):
+        if self.mute.property("silenced") == on:
+            return
+        self.mute.setProperty("silenced", on)
+        self.mute.setToolTip(tr("Muted because another input is on solo") if on else "")
+        self.mute.style().unpolish(self.mute)
+        self.mute.style().polish(self.mute)
 
     def on_mute(self, on):
         self.cfg["mute"] = on

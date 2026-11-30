@@ -181,6 +181,8 @@ class MainWindow(QtWidgets.QMainWindow):
         audio.addSeparator()
         mute_monitor = audio.addAction(tr("Stop listening on all channels"), self.stop_monitoring)
         mute_monitor.setShortcut(QtGui.QKeySequence("Ctrl+L"))
+        clear_solo = audio.addAction(tr("Turn off solo on all channels"), self.clear_solo)
+        clear_solo.setShortcut(QtGui.QKeySequence("Ctrl+Shift+S"))
         audio.addSeparator()
         buffer_menu = audio.addMenu(tr("Buffer size"))
         buffer_group = QtGui.QActionGroup(self)
@@ -299,6 +301,24 @@ class MainWindow(QtWidgets.QMainWindow):
     def showEvent(self, event):
         super().showEvent(event)
         QtCore.QTimer.singleShot(0, self.update_limits)
+
+    def sync_solo(self):
+        solo = any(ch.get("solo") and ch.get("enabled", True) for ch in self.cfg["inputs"].values())
+        for strip in self.strips:
+            if strip.solo_btn is not None:
+                strip.show_silenced(solo and not strip.cfg.get("solo"))
+
+    def clear_solo(self):
+        for strip in self.strips:
+            if strip.solo_btn is not None:
+                strip.solo_btn.blockSignals(True)
+                strip.solo_btn.setChecked(False)
+                strip.solo_btn.blockSignals(False)
+        for ch in self.cfg["inputs"].values():
+            ch["solo"] = False
+        self.sync_solo()
+        self.status_note = tr("Solo is off on all channels")
+        self.changed()
 
     def stop_monitoring(self):
         for strip in self.strips:
@@ -567,6 +587,7 @@ class MainWindow(QtWidgets.QMainWindow):
         holder.setLayout(row)
         self.scroll.setWidget(holder)
         self.fill_monitor_combo()
+        self.sync_solo()
         self.update_live()
         self.update_limits()
 

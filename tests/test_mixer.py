@@ -56,3 +56,38 @@ def test_monitor_of_virtual_output_and_hidden_target():
 def test_outputs_cover_all_buses():
     out = mixer(default_config()).run(blocks(64), 64)
     assert set(out) == set(BUSES)
+
+
+def test_solo_silences_the_other_inputs():
+    cfg = default_config()
+    m = mixer(cfg)
+    cfg["inputs"]["V1"]["routes"] = ["B1"]
+    m.refresh_routes("V1")
+    assert m.run(blocks(HW1=0.25, V1=0.25), 256)["B1"][0, -1] == pytest.approx(0.5)
+    cfg["inputs"]["V1"]["solo"] = True
+    for _ in range(4):
+        out = m.run(blocks(HW1=0.25, V1=0.25), 256)
+    assert out["B1"][0, -1] == pytest.approx(0.25)
+    cfg["inputs"]["V1"]["solo"] = False
+    for _ in range(4):
+        out = m.run(blocks(HW1=0.25, V1=0.25), 256)
+    assert out["B1"][0, -1] == pytest.approx(0.5)
+
+
+def test_solo_on_hidden_channel_is_ignored():
+    cfg = default_config()
+    m = mixer(cfg)
+    cfg["inputs"]["V3"]["solo"] = True
+    cfg["inputs"]["V3"]["enabled"] = False
+    for _ in range(4):
+        out = m.run(blocks(HW1=0.5), 256)
+    assert out["B1"][0, -1] == pytest.approx(0.5)
+
+
+def test_solo_silences_monitor_of_other_inputs():
+    cfg = default_config()
+    cfg["monitor"] = {"bus": "A2", "gain_db": 0.0}
+    cfg["inputs"]["HW1"]["monitor"] = True
+    cfg["inputs"]["V1"]["solo"] = True
+    out = mixer(cfg).run(blocks(HW1=0.5), 256)
+    assert out["A2"][0, -1] == 0

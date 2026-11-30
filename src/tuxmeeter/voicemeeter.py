@@ -203,6 +203,7 @@ def import_voicemeeter(path, sources=(), sinks=()):
         s = strips.get(vm_index, {})
         target["name"] = label
         target["mute"] = s.get("mute") == "1"
+        target["solo"] = s.get("solo") == "1"
         target["gain_db"] = min(max(_num(s.get("dblevel")), -60.0), 12.0)
         target["routes"] = _routes(s, BUSES)
         cells = strip_eq.get(vm_index)

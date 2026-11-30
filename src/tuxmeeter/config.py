@@ -78,6 +78,7 @@ def default_channel(key):
           "eq": default_eq(), "effects": []}
     if key in INPUTS:
         ch["routes"] = list(DEFAULT_ROUTES[key])
+        ch["solo"] = False
     if key in VIRT_INPUTS:
         ch["apps"] = []
     return ch

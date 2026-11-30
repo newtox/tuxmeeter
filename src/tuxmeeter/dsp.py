@@ -132,13 +132,20 @@ class DspChannel:
         self.effects = ()
         self.chain = (EQ_STEP,)
         self.gain_target = 0.0
+        self.silenced = False
         self.refresh_gain()
         self.gain_cur = self.gain_target
         self.refresh_eq()
         self.refresh_effects()
 
     def refresh_gain(self):
-        self.gain_target = 0.0 if self.cfg["mute"] else db_to_lin(float(self.cfg["gain_db"]))
+        off = self.cfg["mute"] or self.silenced
+        self.gain_target = 0.0 if off else db_to_lin(float(self.cfg["gain_db"]))
+
+    def set_silenced(self, on):
+        if on != self.silenced:
+            self.silenced = on
+            self.refresh_gain()
 
     def refresh_eq(self):
         sos = build_sos(self.cfg["eq"], self.fs)

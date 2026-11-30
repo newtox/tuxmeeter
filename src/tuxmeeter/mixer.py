@@ -22,14 +22,16 @@ class Mixer:
     def run(self, blocks, frames):
         acc = np.zeros((len(BUSES), 2, frames))
         monitor = None
+        solo = self.solo_active()
         for key in INPUTS:
             ch = self.inputs[key]
             if not ch.cfg.get("enabled", True):
                 continue
+            ch.set_silenced(solo and not ch.cfg.get("solo"))
             y = ch.process(blocks[key])
             for b in ch.routes:
                 acc[b] += y
-            if ch.cfg.get("monitor") and not ch.cfg.get("mute"):
+            if ch.cfg.get("monitor") and not ch.cfg.get("mute") and not ch.silenced:
                 monitor = ch.pre.copy() if monitor is None else monitor + ch.pre
         outputs = {}
         for i, key in enumerate(BUSES):
@@ -51,6 +53,9 @@ class Mixer:
             if outputs.get(target) is not None:
                 outputs[target] = outputs[target] + monitor
         return {k: None if y is None else np.clip(y, -1.0, 1.0) for k, y in outputs.items()}
+
+    def solo_active(self):
+        return any(ch.cfg.get("solo") and ch.cfg.get("enabled", True) for ch in self.inputs.values())
 
     def take_monitor_peak(self):
         p, self.monitor_peak = self.monitor_peak, [0.0, 0.0]
