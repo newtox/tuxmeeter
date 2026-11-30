@@ -3,6 +3,7 @@ from PySide6 import QtGui, QtWidgets
 from .. import desktop_entry
 from ..constants import APP_NAME
 from ..i18n import tr
+from .icons import icon
 
 
 class Tray(QtWidgets.QSystemTrayIcon):
@@ -17,11 +18,16 @@ class Tray(QtWidgets.QSystemTrayIcon):
         self.autostart_action.setCheckable(True)
         self.autostart_action.toggled.connect(win.set_autostart)
         menu.addSeparator()
-        menu.addAction(tr("Quit"), win.quit_app)
+        self.quit_action = menu.addAction(tr("Quit"), win.quit_app)
         menu.aboutToShow.connect(self.sync)
         self.menu = menu
         self.setContextMenu(menu)
         self.activated.connect(self.on_activated)
+        self.apply_icons()
+
+    def apply_icons(self):
+        self.toggle_action.setIcon(icon("window"))
+        self.quit_action.setIcon(icon("quit"))
 
     def sync(self):
         self.toggle_action.setText(tr("Hide TuxMeeter") if self.win.isVisible() else tr("Show TuxMeeter"))

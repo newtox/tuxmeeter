@@ -154,6 +154,7 @@ The AppImage checks GitHub for a new release a few seconds after it starts. If t
 
 - *Help → Check for updates …* checks right away
 - *Help → Check for updates at start* turns the automatic check off
+- *Help → Show AppImage in file manager* opens the folder the AppImage is in (with `install.sh`: *Show installation folder*)
 - *Skip this version* hides an update until the next one comes out
 - When TuxMeeter starts hidden in the tray, the update shows up as a tray notification and the dialog opens when you open the window
 - Installed with `install.sh`, TuxMeeter only tells you about the new version; update it the same way you installed it
@@ -271,6 +272,7 @@ src/tuxmeeter/
     ├── effects_dialog.py  effect chain, effect picker and parameters
     ├── files.py      file dialogs for presets
     ├── tray.py       tray icon
+    ├── locate.py     show the AppImage or install folder in the file manager
     ├── update.py     update dialog
     ├── widgets.py    fader, level meter, EQ curve
     ├── icons.py      SVG icons

@@ -16,6 +16,7 @@ from ..voicemeeter import VoicemeeterError, import_voicemeeter
 from .channels_dialog import ChannelsDialog
 from .files import ask_open, ask_save
 from .icons import SECTION_ICONS, icon, pixmap
+from .locate import install_path, reveal, show_location_label
 from .strip import Strip
 from .style import COLORS, apply_theme, section_color
 from .update import Updater
@@ -158,33 +159,37 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def build_menu(self):
         bar = self.menuBar()
+        self.menu_icons = [(self.channels_action, "channels"), (self.import_vm_action, "voicemeeter")]
+        mark = self.mark_icon
         file_menu = bar.addMenu(tr("&File"))
-        file_menu.addAction(tr("Import settings …"), self.import_settings)
-        file_menu.addAction(tr("Export settings …"), self.export_settings)
+        mark(file_menu.addAction(tr("Import settings …"), self.import_settings), "import")
+        mark(file_menu.addAction(tr("Export settings …"), self.export_settings), "export")
         file_menu.addAction(self.import_vm_action)
         file_menu.addSeparator()
         if os.environ.get("APPIMAGE"):
-            file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu)
-            file_menu.addAction(tr("Remove from application menu"), self.remove_from_app_menu)
+            mark(file_menu.addAction(tr("Add to application menu"), self.add_to_app_menu), "menu_add")
+            mark(file_menu.addAction(tr("Remove from application menu"), self.remove_from_app_menu), "menu_remove")
             file_menu.addSeparator()
         self.autostart_action = file_menu.addAction(tr("Start at login"))
         self.autostart_action.setCheckable(True)
         self.autostart_action.setChecked(desktop_entry.autostart_enabled())
         self.autostart_action.toggled.connect(self.set_autostart)
         file_menu.addSeparator()
-        quit_action = file_menu.addAction(tr("Quit"), self.quit_app)
+        quit_action = mark(file_menu.addAction(tr("Quit"), self.quit_app), "quit")
         quit_action.setShortcut(QtGui.QKeySequence("Ctrl+Q"))
 
         audio = bar.addMenu(tr("&Audio"))
         audio.addAction(self.reload_action)
         audio.addAction(self.channels_action)
         audio.addSeparator()
-        mute_monitor = audio.addAction(tr("Stop listening on all channels"), self.stop_monitoring)
+        mute_monitor = mark(audio.addAction(tr("Stop listening on all channels"), self.stop_monitoring),
+                            "headphones_off")
         mute_monitor.setShortcut(QtGui.QKeySequence("Ctrl+L"))
-        clear_solo = audio.addAction(tr("Turn off solo on all channels"), self.clear_solo)
+        clear_solo = mark(audio.addAction(tr("Turn off solo on all channels"), self.clear_solo), "solo_off")
         clear_solo.setShortcut(QtGui.QKeySequence("Ctrl+Shift+S"))
         audio.addSeparator()
         buffer_menu = audio.addMenu(tr("Buffer size"))
+        mark(buffer_menu.menuAction(), "buffer")
         buffer_group = QtGui.QActionGroup(self)
         for size in BUFFER_SIZES:
             label = tr("Automatic (set by other apps)") if not size else tr(
@@ -197,6 +202,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         view = bar.addMenu(tr("&View"))
         theme_menu = view.addMenu(tr("Theme"))
+        mark(theme_menu.menuAction(), "theme")
         theme_group = QtGui.QActionGroup(self)
         for key, label in (("dark", tr("Dark")), ("light", tr("Light")), ("system", tr("System"))):
             action = theme_menu.addAction(label)
@@ -205,6 +211,7 @@ class MainWindow(QtWidgets.QMainWindow):
             action.triggered.connect(lambda _c=False, k=key: self.set_theme(k))
             theme_group.addAction(action)
         lang_menu = view.addMenu(tr("Language"))
+        mark(lang_menu.menuAction(), "language")
         group = QtGui.QActionGroup(self)
         for code, label in available_languages().items():
             action = lang_menu.addAction(label)
@@ -213,7 +220,7 @@ class MainWindow(QtWidgets.QMainWindow):
             action.triggered.connect(lambda _c=False, c=code: self.set_language(c))
             group.addAction(action)
         view.addSeparator()
-        fit = view.addAction(tr("Fit window to channels"), self.fit_to_channels)
+        fit = mark(view.addAction(tr("Fit window to channels"), self.fit_to_channels), "fit")
         fit.setShortcut(QtGui.QKeySequence("Ctrl+0"))
         view.addSeparator()
         tray_action = view.addAction(tr("Minimize to tray on close"))
@@ -223,22 +230,30 @@ class MainWindow(QtWidgets.QMainWindow):
         tray_action.setEnabled(QtWidgets.QSystemTrayIcon.isSystemTrayAvailable())
 
         help_menu = bar.addMenu(tr("&Help"))
-        self.github_action = help_menu.addAction(
-            tr("Project on GitHub"), lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(REPO_URL)))
+        mark(help_menu.addAction(tr("Project on GitHub"),
+                                 lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(REPO_URL))), "github")
+        mark(help_menu.addAction(show_location_label(), self.show_location), "folder")
         help_menu.addSeparator()
-        help_menu.addAction(tr("Check for updates …"), lambda: self.updater.check_now(manual=True))
+        mark(help_menu.addAction(tr("Check for updates …"), lambda: self.updater.check_now(manual=True)), "update")
         auto = help_menu.addAction(tr("Check for updates at start"))
         auto.setCheckable(True)
         auto.setChecked(self.cfg["update_check"])
         auto.toggled.connect(self.set_update_check)
         help_menu.addSeparator()
-        self.about_action = help_menu.addAction(tr("About {app}", app=APP_NAME), self.show_about)
+        mark(help_menu.addAction(tr("About {app}", app=APP_NAME), self.show_about), "info")
+
+    def mark_icon(self, action, name):
+        self.menu_icons.append((action, name))
+        return action
+
+    def show_location(self):
+        path = install_path()
+        if not reveal(path):
+            QtWidgets.QMessageBox.information(self, APP_NAME, str(path))
 
     def apply_icons(self):
-        self.channels_action.setIcon(icon("channels"))
-        self.import_vm_action.setIcon(icon("import"))
-        self.github_action.setIcon(icon("github"))
-        self.about_action.setIcon(icon("info"))
+        for action, name in self.menu_icons:
+            action.setIcon(icon(name))
         self.monitor_icon.setPixmap(pixmap("headphones", COLORS["accent2"], 16))
         self.set_reload_state(self.reload_state)
         if not self.spin_timer.isActive():
@@ -272,6 +287,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.apply_icons()
         if self.tray is not None:
             self.tray.setIcon(self.windowIcon())
+            self.tray.apply_icons()
 
     def content_width(self):
         holder = self.scroll.widget()
