@@ -203,6 +203,7 @@ Switch it under *View → Language*. The default language is English; changing i
 - Settings: `~/.config/tuxmeeter/config.json`
 - Presets: `~/.config/tuxmeeter/presets`
 - All virtual devices are removed again when TuxMeeter quits
+- If quitting ever hangs, TuxMeeter ends itself after a few seconds and writes where it got stuck to `~/.cache/tuxmeeter/shutdown.log`
 
 ## Tips
 

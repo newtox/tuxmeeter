@@ -1,8 +1,10 @@
+import faulthandler
 import fcntl
 import gc
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import time
 
@@ -10,7 +12,7 @@ from PySide6 import QtCore, QtNetwork, QtWidgets
 
 from . import __version__, desktop_entry, updater
 from .config import load_config, load_theme, save_config
-from .constants import APP_ID, APP_NAME, RUNTIME_DIR
+from .constants import APP_ID, APP_NAME, LOG_DIR, RUNTIME_DIR
 from .engine import Engine
 from .i18n import tr
 from .pipewire import Linker, VirtualDevices
@@ -32,6 +34,7 @@ def acquire_lock():
 
 SERVER_NAME = f"{APP_ID}-{os.getuid()}"
 STARTUP_ATTEMPTS = 20
+SHUTDOWN_TIMEOUT = 6
 
 
 def contact_running_instance():
@@ -94,6 +97,34 @@ def retry(action, attempts):
                 raise
             time.sleep(1.5)
     return None
+
+
+def restart_command(win, argv):
+    args = [a for a in argv[1:] if a != "--minimized"]
+    env = updater.clean_environment(os.environ)
+    env.pop("TUXMEETER_PWJACK", None)
+    if env.pop("TUXMEETER_QUANTUM", None):
+        env.pop("PIPEWIRE_QUANTUM", None)
+    if win.update_path:
+        return [win.update_path, *args], env
+    if os.environ.get("APPIMAGE"):
+        return [os.environ["APPIMAGE"], *args], env
+    return [sys.executable, "-m", "tuxmeeter", *args], env
+
+
+def start_after_exit(command, env):
+    script = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$@"'
+    subprocess.Popen(["sh", "-c", script, str(os.getpid()), *command], env=env, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def guard_shutdown():
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        guard_shutdown.log = open(LOG_DIR / "shutdown.log", "w")
+        faulthandler.dump_traceback_later(SHUTDOWN_TIMEOUT, exit=True, file=guard_shutdown.log)
+    except OSError:
+        faulthandler.dump_traceback_later(SHUTDOWN_TIMEOUT, exit=True)
 
 
 def run(argv):
@@ -161,22 +192,13 @@ def run(argv):
         code = app.exec()
     finally:
         save_config(cfg)
+        restart = restart_command(win, argv) if win.restart_requested else None
+        if restart is not None:
+            start_after_exit(*restart)
+        guard_shutdown()
         linker.stop()
-        engine.close()
         devices.teardown()
-        os.close(lock)
-    if win.restart_requested:
+        engine.close()
         server.close()
-        if win.update_path:
-            args = [a for a in argv[1:] if a != "--minimized"]
-            env = updater.clean_environment(os.environ)
-            env.pop("TUXMEETER_PWJACK", None)
-            if env.pop("TUXMEETER_QUANTUM", None):
-                env.pop("PIPEWIRE_QUANTUM", None)
-            os.execve(win.update_path, [win.update_path, *args], env)
-        args = [a for a in argv[1:] if a != "--minimized"]
-        os.environ.pop("TUXMEETER_PWJACK", None)
-        if os.environ.pop("TUXMEETER_QUANTUM", None):
-            os.environ.pop("PIPEWIRE_QUANTUM", None)
-        os.execv(sys.executable, [sys.executable, "-m", "tuxmeeter", *args])
+        os.close(lock)
     return code

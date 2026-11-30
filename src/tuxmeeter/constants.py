@@ -5,6 +5,7 @@ APP_NAME = "TuxMeeter"
 APP_ID = "tuxmeeter"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP_ID
 CONFIG_FILE = CONFIG_DIR / "config.json"
+LOG_DIR = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / APP_ID
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
 LATENCY = "512/48000"
 PORT_TAG = "tm_"

@@ -8,6 +8,7 @@ from .mixer import Mixer
 class Engine(Mixer):
     def __init__(self, cfg):
         self.xruns = 0
+        self.closing = False
         self.client = jack.Client(APP_NAME, no_start_server=True)
         super().__init__(cfg, self.client.samplerate)
         self.in_ports = {k: (self.client.inports.register(f"{PORT_TAG}in_{k}_L"),
@@ -22,6 +23,8 @@ class Engine(Mixer):
         self.xruns += 1
 
     def process(self, frames):
+        if self.closing:
+            return
         try:
             blocks = {k: np.array((left.get_array(), right.get_array()), dtype=np.float64)
                       for k, (left, right) in self.in_ports.items()}
@@ -40,6 +43,7 @@ class Engine(Mixer):
                 right.get_array().fill(0)
 
     def close(self):
+        self.closing = True
         try:
             self.client.deactivate()
             self.client.close()
