@@ -96,3 +96,11 @@ def test_clean_environment_drops_the_old_mount():
            "LD_LIBRARY_PATH": "/tmp/.mount_old/lib", "HOME": "/home/justin"}
     clean = updater.clean_environment(env)
     assert clean == {"PATH": "/usr/bin", "HOME": "/home/justin"}
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    (b"show\n", False), (b"show 99.0.0\n", True), (f"show {updater.__version__}\n".encode(), False),
+    (b"show 0.0.1\n", False), (b"garbage", False),
+])
+def test_hand_over_only_to_newer_versions(message, expected):
+    assert updater.hand_over(message) is expected

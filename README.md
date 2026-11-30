@@ -145,7 +145,7 @@ The **S** button on an input mutes all other inputs while it is on, like *Solo* 
 
 - *File → Start at login* (also in the tray menu) adds TuxMeeter to your desktop's autostart. It then starts hidden in the tray, and waits for PipeWire if it isn't ready yet.
 - Closing the window keeps TuxMeeter running in the tray; quit it from the tray menu or with *File → Quit*. You can turn that off under *View → Minimize to tray on close*.
-- Starting TuxMeeter a second time brings the running window to the front.
+- Starting TuxMeeter a second time brings the running window to the front. If the one you start is newer (e.g. you downloaded a new AppImage by hand), the old one quits and the new one takes over.
 - If you move the AppImage, the autostart entry is updated the next time you start it.
 
 ## Updates

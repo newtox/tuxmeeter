@@ -34,30 +34,55 @@ SERVER_NAME = f"{APP_ID}-{os.getuid()}"
 STARTUP_ATTEMPTS = 20
 
 
-def show_running_instance():
+def contact_running_instance():
     socket = QtNetwork.QLocalSocket()
     socket.connectToServer(SERVER_NAME)
     if not socket.waitForConnected(500):
-        return False
-    socket.write(b"show\n")
+        return None
+    socket.write(f"show {__version__}\n".encode())
     socket.waitForBytesWritten(500)
+    reply = bytes(socket.readAll()) if socket.waitForReadyRead(1500) else b""
     socket.disconnectFromServer()
-    return True
+    return "quit" if reply.startswith(b"quit") else "shown"
+
+
+def handle_instance_message(win, data):
+    if updater.hand_over(data):
+        return "quit"
+    win.show_window()
+    return "shown"
 
 
 def listen_for_instances(win):
     QtNetwork.QLocalServer.removeServer(SERVER_NAME)
     server = QtNetwork.QLocalServer(win)
 
+    def on_message(conn):
+        answer = handle_instance_message(win, bytes(conn.readAll()))
+        conn.write(f"{answer}\n".encode())
+        conn.flush()
+        if answer == "quit":
+            QtCore.QTimer.singleShot(300, QtWidgets.QApplication.quit)
+
     def on_connection():
         while server.hasPendingConnections():
             conn = server.nextPendingConnection()
-            conn.readyRead.connect(lambda c=conn: (c.readAll(), win.show_window()))
+            conn.readyRead.connect(lambda c=conn: on_message(c))
             conn.disconnected.connect(conn.deleteLater)
 
     server.newConnection.connect(on_connection)
     server.listen(SERVER_NAME)
     return server
+
+
+def wait_for_lock(seconds=20.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        lock = acquire_lock()
+        if lock is not None:
+            return lock
+        time.sleep(0.2)
+    return None
 
 
 def retry(action, attempts):
@@ -88,9 +113,13 @@ def run(argv):
         return fail(tr("Missing programs: {programs}", programs=", ".join(missing)))
     lock = acquire_lock()
     if lock is None:
-        if show_running_instance():
+        answer = contact_running_instance()
+        if answer == "shown":
             return 0
-        return fail(tr("{app} is already running.", app=APP_NAME))
+        if answer == "quit":
+            lock = wait_for_lock()
+        if lock is None:
+            return fail(tr("{app} is already running.", app=APP_NAME))
     attempts = STARTUP_ATTEMPTS if minimized else 1
 
     cfg = load_config()

@@ -45,6 +45,11 @@ def is_newer(candidate, current=__version__):
     return parse_version(candidate) > parse_version(current)
 
 
+def hand_over(message):
+    parts = message.decode("utf-8", "ignore").split()
+    return len(parts) >= 2 and parts[0] == "show" and is_newer(parts[1])
+
+
 def ssl_context():
     context = ssl.create_default_context()
     for path in CA_FILES:
