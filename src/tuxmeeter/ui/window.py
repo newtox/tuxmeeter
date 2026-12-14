@@ -748,6 +748,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 return k
         return None
 
+    def app_rows(self):
+        return max((s.live_app_count() for s in self.strips if s.kind == "virt_in"), default=0)
+
     def assign_app(self, key, target):
         for k in VIRT_INPUTS:
             apps = self.cfg["inputs"][k]["apps"]

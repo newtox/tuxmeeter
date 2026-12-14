@@ -19,6 +19,7 @@ ROUTE_SPACING = 3
 BUTTON_HEIGHT = 28
 STRIP_WIDTH = 5 * ROUTE_SIZE + 4 * ROUTE_SPACING + 16
 BUS_WIDTH = 112
+APP_ROWS = 2
 DEVICE_SUFFIXES = re.compile(
     r"\s+(Analog|Digital|Pro|Multichannel)?\s*(Stereo|Mono|Surround [0-9.]+)(\s*\(.*\))?$|\s+Mono$", re.IGNORECASE)
 
@@ -83,8 +84,7 @@ class Strip(QtWidgets.QFrame):
                 self.apps_label = QtWidgets.QLabel()
                 self.apps_label.setObjectName("sub")
                 self.apps_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-                self.apps_label.setWordWrap(True)
-                self.apps_label.setFixedHeight(30)
+                self.apps_label.setWordWrap(False)
                 v.addWidget(self.apps_label)
                 self.sync_apps_label()
 
@@ -178,21 +178,48 @@ class Strip(QtWidgets.QFrame):
             self.sync_monitor_tooltip()
         v.addLayout(bottom)
 
-    def sync_apps_label(self):
+    def split_apps(self):
         running = dict(self.win.linker.running_apps)
+        apps = self.cfg["apps"]
+        live = sorted((a for a in apps if a in running), key=lambda a: running[a].casefold())
+        idle = [a for a in apps if a not in running]
+        return running, live, idle
+
+    def live_app_count(self):
+        return len(self.split_apps()[1])
+
+    def app_line(self, color, text, width):
+        metrics = self.apps_label.fontMetrics()
+        text = metrics.elidedText(text, QtCore.Qt.TextElideMode.ElideRight, width - metrics.horizontalAdvance("● "))
+        return f'<span style="color:{color}">●</span> {html.escape(text)}'
+
+    def sync_apps_label(self):
+        self.apps_label.ensurePolished()
+        rows = max(APP_ROWS, self.win.app_rows())
+        self.apps_label.setFixedHeight(rows * self.apps_label.fontMetrics().lineSpacing() + 2)
+        running, live, idle = self.split_apps()
         apps = self.cfg["apps"]
         if not apps:
             self.apps_label.setText(tr("no apps assigned"))
             self.apps_label.setToolTip("")
             self.apps_btn.setText(tr("Apps …"))
             return
-        parts = []
-        for app in apps:
-            name = html.escape(running.get(app, app))
-            color = COLORS["green"] if app in running else COLORS["idle"]
-            parts.append(f'<span style="color:{color}">●</span> {name}')
-        self.apps_label.setText("<br>".join(parts))
-        self.apps_label.setToolTip(tr("● green: playing right now · ● grey: assigned, not playing"))
+        width = STRIP_WIDTH - 16
+        lines = [self.app_line(COLORS["green"], running[a], width) for a in live]
+        free = rows - len(live)
+        if len(idle) <= free:
+            shown, hidden = idle, 0
+        else:
+            shown = idle[:max(free - 1, 0)]
+            hidden = len(idle) - len(shown) if free > 0 else 0
+        lines += [self.app_line(COLORS["idle"], a, width) for a in shown]
+        if hidden:
+            lines.append(f'<span style="color:{COLORS["idle"]}">{html.escape(tr("+{n} more", n=hidden))}</span>')
+        self.apps_label.setText("<br>".join(lines))
+        details = [f'<span style="color:{COLORS["green"]}">●</span> {html.escape(running[a])}' for a in live]
+        details += [f'<span style="color:{COLORS["idle"]}">●</span> {html.escape(a)}' for a in idle]
+        legend = html.escape(tr("● green: playing right now · ● grey: assigned, not playing"))
+        self.apps_label.setToolTip("<br>".join(details) + f"<br><br>{legend}")
         self.apps_btn.setText(tr("Apps ({n}) …", n=len(apps)))
 
     def show_default(self, active):
