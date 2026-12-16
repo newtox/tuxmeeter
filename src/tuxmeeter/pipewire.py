@@ -27,6 +27,7 @@ class VirtualDevices:
     def __init__(self):
         self.modules = {}
 
+    # Removes TuxMeeter modules left over from a crash or a previous run before new ones are loaded.
     def purge(self):
         for line in run(["pactl", "list", "short", "modules"]).splitlines():
             cols = line.split("\t")
@@ -38,6 +39,7 @@ class VirtualDevices:
             return
         args = ["module-null-sink"]
         if key in VIRT_BUSES:
+            # Buses are exposed as a virtual source so other apps list them as a microphone.
             args.append("media.class=Audio/Source/Virtual")
         args += [f"sink_name={virt_node(key)}", "channel_map=front-left,front-right",
                  f"sink_properties=device.description={virt_desc(key)}"]
@@ -48,6 +50,8 @@ class VirtualDevices:
         if mid:
             try_run(["pactl", "unload-module", mid])
 
+    # Loading or unloading a null sink can make PipeWire switch the default device,
+    # so the user's previous default is put back afterwards.
     def keep_defaults(self, action):
         defaults = {kind: get_default(kind) for kind in ("sink", "source")}
         action()
@@ -111,6 +115,8 @@ def list_nodes():
     return sorted(sources, key=by_label), sorted(sinks, key=by_label)
 
 
+# Wine/Proton games and some runtimes report a wrapper (wine64-preloader, python, ...) or a
+# generic name instead of the game, so the real name is taken from /proc/<pid>/cmdline.
 PLACEHOLDER_NAMES = {"", "null", "(null)", "none", "unknown", "default", "audio stream", "playback",
                      "sdl application", "openal soft", "alsa plug-in"}
 WRAPPERS = {"wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "wine64-preloader.exe",
@@ -205,6 +211,7 @@ class Linker(threading.Thread):
                 self.error = ""
             except Exception as e:
                 self.error = str(e)
+            # pw-link has no change events, so the graph is polled; poke() wakes the loop early.
             self.wake.wait(2.0)
             self.wake.clear()
 
@@ -294,6 +301,7 @@ class Linker(threading.Thread):
         for out_port, in_port in want - have:
             if try_run(["pw-link", out_port, in_port]):
                 self.made.add((out_port, in_port))
+        # Only links TuxMeeter created itself are removed, never links the user made by hand.
         for out_port, in_port in (self.made & have) - want:
             try_run(["pw-link", "-d", out_port, in_port])
         self.made &= want
