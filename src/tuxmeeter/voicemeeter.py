@@ -31,10 +31,12 @@ class ImportResult:
 
 
 def _attrs(raw):
+    """The attributes of an XML element as a dict, with entities decoded."""
     return {k: html.unescape(a or b) for k, a, b in ATTR.findall(raw)}
 
 
 def _num(value, default=0.0):
+    """Converts a value to float, or returns default if it isn't a number."""
     try:
         return float(value)
     except (TypeError, ValueError):
@@ -42,16 +44,19 @@ def _num(value, default=0.0):
 
 
 def _section(text, tag):
+    """The text between <tag> and </tag>, or an empty string if the tag is missing."""
     start = text.find(f"<{tag}>")
     end = text.find(f"</{tag}>", start)
     return text[start:end] if start >= 0 and end >= 0 else ""
 
 
 def _elements(text, tag):
+    """The attributes of all elements with this tag in the text. Voicemeeter's XML is read with regexes."""
     return [_attrs(m.group(2)) for m in ELEMENT.finditer(text) if m.group(1) == tag]
 
 
 def _by_index(items):
+    """Groups elements by their index attribute and merges elements with the same index."""
     out = {}
     for item in items:
         if "index" in item:
@@ -60,6 +65,11 @@ def _by_index(items):
 
 
 def _eq_cells(section_text, tag):
+    """The EQ bands per strip or bus, only from the first channel.
+
+    Returns:
+        A dict of index to a dict of cell number to the cell's attributes.
+    """
     cells = {}
     for item in _elements(section_text, tag):
         if "cell" not in item or item.get("channel", "1") != "1":
@@ -69,12 +79,14 @@ def _eq_cells(section_text, tag):
 
 
 def _tokens(text):
+    """Splits a device name into lowercase words without accents and without generic words like "audio"."""
     text = (text or "").lower().replace("ø", "o").replace("æ", "ae").replace("ß", "ss")
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
     return {t for t in re.split(r"[^a-z0-9]+", text) if len(t) >= 2 and t not in STOPWORDS}
 
 
 def _similarity(source, target):
+    """How well two sets of words match: the length of the words they share, also as prefixes."""
     score = 0
     for t in source:
         for u in target:
@@ -85,6 +97,15 @@ def _similarity(source, target):
 
 
 def match_device(name, devices):
+    """Finds the PipeWire device whose name best matches a device name from Voicemeeter.
+
+    Args:
+        name: The device name from Voicemeeter.
+        devices: The PipeWire devices as (node name, description).
+
+    Returns:
+        The node name, or None if nothing matches well enough.
+    """
     source = _tokens(name)
     best, best_score = None, 0
     for node, desc in devices:
@@ -95,6 +116,7 @@ def match_device(name, devices):
 
 
 def _routes(strip, available):
+    """The buses a Voicemeeter strip sends to, as far as they exist in TuxMeeter."""
     routes = []
     for i, bus in enumerate(HW_BUSES, 1):
         if strip.get("busa" if i == 1 else f"busa{i}", strip.get(f"busa{i}")) == "1" and bus in available:
@@ -106,6 +128,7 @@ def _routes(strip, available):
 
 
 def _eq(cells, enabled):
+    """Turns Voicemeeter's EQ cells into a TuxMeeter EQ."""
     bands = []
     for _, cell in sorted(cells.items()):
         kind = EQ_TYPES.get(int(_num(cell.get("EQtype"), 0)), "peak")
@@ -115,6 +138,7 @@ def _eq(cells, enabled):
 
 
 def _tone_eq(strip):
+    """Turns the strip's three-band tone control into an EQ. None if all three are at 0."""
     gains = [_num(strip.get(f"EQGain{i}")) for i in (1, 2, 3)]
     if not any(gains):
         return None
@@ -124,6 +148,7 @@ def _tone_eq(strip):
 
 
 def _strip_effects(strip, comp, gate, pitch):
+    """Turns a strip's denoiser, gate, compressor, pitch, karaoke and mono settings into effects."""
     chain = []
     denoiser = _num(strip.get("denoiser_g"))
     if denoiser > 0 and strip.get("dn_bypass", "0") == "0":
@@ -151,11 +176,26 @@ def _strip_effects(strip, comp, gate, pitch):
 
 
 def _app_key(label):
+    """Uses a strip label as an app key if it looks like a program name, e.g. "discord". None otherwise."""
     label = label.strip()
     return label.lower() if re.fullmatch(r"[A-Za-z0-9._-]+", label) else None
 
 
 def import_voicemeeter(path, sources=(), sinks=()):
+    """Builds a TuxMeeter config from a Voicemeeter settings file: channel names, devices,
+    volumes, routing, EQs and the effects that have a counterpart. Unused channels are hidden.
+
+    Args:
+        path: The Voicemeeter XML file.
+        sources: The PipeWire input devices, to match the hardware inputs.
+        sinks: The PipeWire output devices, to match the hardware buses.
+
+    Returns:
+        The config with notes on what was mapped or skipped, and the devices that couldn't be matched.
+
+    Raises:
+        VoicemeeterError: If it isn't a Voicemeeter file or has no channels.
+    """
     try:
         raw = Path(path).read_text("utf-8-sig")
     except UnicodeDecodeError:
@@ -200,6 +240,7 @@ def import_voicemeeter(path, sources=(), sinks=()):
     virtual_sources = [("virtual", n_hw + i, i) for i in range(1, n_vin + 1)] + [("app", i, None) for i in app_strips]
 
     def fill(target, vm_index, label, device=None, device_list=()):
+        """Copies a Voicemeeter strip's settings into an input channel and matches its device, if it has one."""
         s = strips.get(vm_index, {})
         target["name"] = label
         target["mute"] = s.get("mute") == "1"

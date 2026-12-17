@@ -22,6 +22,7 @@ def _write_json(path, payload):
 
 
 def _read(path):
+    """Reads a text file, falling back to Latin-1 for files that aren't UTF-8."""
     try:
         return Path(path).read_text("utf-8-sig")
     except UnicodeDecodeError:
@@ -29,6 +30,7 @@ def _read(path):
 
 
 def _read_json(text):
+    """Parses JSON, or returns None if the text isn't JSON."""
     try:
         return json.loads(text)
     except ValueError:
@@ -56,6 +58,12 @@ APO_PREAMP = re.compile(r"^\s*Preamp\s*:\s*([-+\d.]+)\s*dB", re.IGNORECASE)
 
 
 def parse_apo(text):
+    """Reads an Equalizer APO / AutoEQ text file.
+    Filters without Q get it from their bandwidth or a default per type.
+
+    Raises:
+        PresetError: If the text has no filters and no preamp.
+    """
     bands, preamp = [], 0.0
     for line in text.splitlines():
         m = APO_PREAMP.match(line)
@@ -83,6 +91,7 @@ def parse_apo(text):
 
 
 def format_apo(eq):
+    """Writes the EQ in Equalizer APO's text format."""
     lines = [f"Preamp: {eq.get('preamp', 0.0):.1f} dB"]
     for i, band in enumerate(eq["bands"], 1):
         state = "ON" if band.get("on", True) else "OFF"
@@ -103,6 +112,7 @@ EE_TYPES = {
 
 
 def _ee_root(data):
+    """The output or input section of an EasyEffects preset, or None if it isn't one."""
     for key in ("output", "input"):
         if isinstance(data.get(key), dict):
             return data[key]
@@ -110,6 +120,11 @@ def _ee_root(data):
 
 
 def parse_easyeffects_eq(data):
+    """Reads the first equalizer of an EasyEffects preset. Only the left channel is used.
+
+    Raises:
+        PresetError: If it isn't an EasyEffects preset or has no equalizer.
+    """
     root = _ee_root(data)
     if root is None:
         raise PresetError("not an EasyEffects preset")
@@ -135,6 +150,11 @@ def parse_easyeffects_eq(data):
 
 
 def import_eq(path):
+    """Imports an EQ from a TuxMeeter preset, an EasyEffects preset or an Equalizer APO file.
+
+    Raises:
+        PresetError: If the file can't be read as any of them.
+    """
     text = _read(path)
     data = _read_json(text)
     if isinstance(data, dict):
@@ -154,6 +174,7 @@ def import_eq(path):
 
 
 def export_eq(eq, path):
+    """Exports the EQ, as Equalizer APO text for .txt files and as a TuxMeeter preset otherwise."""
     path = Path(path)
     if path.suffix.lower() == ".txt":
         path.write_text(format_apo(eq), "utf-8")
@@ -186,6 +207,12 @@ EE_PARAM_ALIASES = {
 
 
 def parse_easyeffects_effects(data):
+    """Reads the effect chain of an EasyEffects preset in its order.
+    Effects TuxMeeter doesn't have are skipped, parameter names are mapped where they differ.
+
+    Raises:
+        PresetError: If it isn't an EasyEffects preset.
+    """
     root = _ee_root(data)
     if root is None:
         raise PresetError("not an EasyEffects preset")
@@ -211,6 +238,11 @@ def parse_easyeffects_effects(data):
 
 
 def import_effects(path):
+    """Imports an effect chain from a TuxMeeter or EasyEffects preset.
+
+    Raises:
+        PresetError: If the file isn't one of them.
+    """
     data = _read_json(_read(path))
     if not isinstance(data, dict):
         raise PresetError("not a JSON file")
@@ -229,6 +261,11 @@ def export_effects(effects, path):
 
 
 def import_settings(path):
+    """Imports all settings from a TuxMeeter settings file.
+
+    Raises:
+        PresetError: If it isn't one.
+    """
     data = _read_json(_read(path))
     if not isinstance(data, dict) or data.get("format") != SETTINGS_FORMAT:
         raise PresetError("not a TuxMeeter settings file")
@@ -240,6 +277,7 @@ def export_settings(cfg, path):
 
 
 def effect_name(kind):
+    """The name of an effect type as shown in the UI."""
     if kind == "eq":
         return tr("Equalizer")
     cls = REGISTRY.get(kind)

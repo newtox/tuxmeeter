@@ -89,6 +89,9 @@ class Gate(Effect):
         self.hold_left = 0
 
     def process(self, x):
+        """Opens when the peak level goes above the threshold and stays open for the hold time after it drops.
+        When closed, the level is turned down by the reduction instead of muted completely.
+        """
         p = self.p
         n = x.shape[-1]
         level = self.dyn.detect(x, 0.5, 20, peak=True)
@@ -120,12 +123,17 @@ class Limiter(Effect):
         self.gain = 1.0
 
     def prepare(self, size):
+        """Sets up the history buffers for a new lookahead length."""
         self.size = size
         self.x_hist = np.zeros((2, size - 1))
         self.req_hist = np.ones(size - 1)
         self.min_hist = np.ones(size - 1)
 
     def process(self, x):
+        """Keeps the peaks below the ceiling. The signal is delayed by the lookahead,
+        so the gain can go down before a peak arrives instead of clipping it.
+        The gain drops at once and recovers with the release time.
+        """
         p = self.p
         n = x.shape[-1]
         if not n:
@@ -188,6 +196,9 @@ class AutoGain(Effect):
         self.gain_db = 0.0
 
     def process(self, x):
+        """Slowly moves the volume towards the target level, at most by max_gain in either direction.
+        Below the silence level the gain stays where it is, so pauses aren't pulled up.
+        """
         p = self.p
         n = x.shape[-1]
         level = self.dyn.detect(x, 50, 300)
@@ -224,6 +235,9 @@ class Deesser(Effect):
         self.detector.set([hp, hp])
 
     def process(self, x):
+        """Measures the sharp s-sounds above the frequency and turns them down with a high shelf,
+        only as much and as long as they're too loud.
+        """
         p = self.p
         n = x.shape[-1]
         level = self.dyn.detect(self.detector(x), 0.5, 30)
@@ -241,6 +255,9 @@ class BandSplit:
         self.lp1, self.hp1, self.lp2, self.hp2, self.ap_lp, self.ap_hp = (Filter() for _ in range(6))
 
     def set(self, f1, f2):
+        """Sets the two crossover frequencies, swapped if they're in the wrong order.
+        Uses Linkwitz-Riley filters, so the bands add up to a flat sum.
+        """
         f1, f2 = sorted((f1, f2))
 
         def lr4(kind, f):
@@ -255,6 +272,9 @@ class BandSplit:
         self.ap_hp.set(lr4("highpass", f2))
 
     def __call__(self, x):
+        """Splits a block into low, mid and high. The low band also runs through an allpass at the upper
+        crossover, so its phase matches the other two bands when they're added back together.
+        """
         low = self.lp1(x)
         rest = self.hp1(x)
         low = self.ap_lp(low) + self.ap_hp(low)
@@ -262,6 +282,7 @@ class BandSplit:
 
 
 def band_params(prefix, label, threshold, ratio):
+    """The threshold and ratio parameters of one band of the multiband compressor."""
     return (
         num(f"{prefix}_threshold", tr("{band} threshold", band=label), -60, 0, threshold, "dB"),
         num(f"{prefix}_ratio", tr("{band} ratio", band=label), 1, 20, ratio, ":1"),

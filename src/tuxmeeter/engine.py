@@ -7,6 +7,7 @@ from .mixer import Mixer
 
 class Engine(Mixer):
     def __init__(self, cfg):
+        """Connects to PipeWire through JACK and registers a left and right port per input and bus."""
         self.xruns = 0
         self.closing = False
         self.client = jack.Client(APP_NAME, no_start_server=True)
@@ -23,6 +24,9 @@ class Engine(Mixer):
         self.xruns += 1
 
     def process(self, frames):
+        """The JACK callback: reads all inputs, mixes them and writes the buses.
+        Any error outputs silence instead of crashing the audio thread.
+        """
         if self.closing:
             return
         try:

@@ -30,21 +30,25 @@ class Tray(QtWidgets.QSystemTrayIcon):
         self.quit_action.setIcon(icon("quit"))
 
     def sync(self):
+        """Updates the menu before it opens: show or hide, and whether autostart is on."""
         self.toggle_action.setText(tr("Hide TuxMeeter") if self.win.isVisible() else tr("Show TuxMeeter"))
         self.autostart_action.blockSignals(True)
         self.autostart_action.setChecked(desktop_entry.autostart_enabled())
         self.autostart_action.blockSignals(False)
 
     def on_activated(self, reason):
+        """Clicking the tray icon shows or hides the window."""
         if reason in (QtWidgets.QSystemTrayIcon.ActivationReason.Trigger,
                       QtWidgets.QSystemTrayIcon.ActivationReason.DoubleClick):
             self.toggle_window()
 
     def toggle_window(self):
+        """Hides the window if it's visible, otherwise shows it."""
         if self.win.isVisible() and not self.win.isMinimized():
             self.win.hide()
         else:
             self.win.show_window()
 
     def notify(self, text):
+        """Shows a short message at the tray icon."""
         self.showMessage(APP_NAME, text, QtGui.QIcon(self.win.windowIcon()), 4000)

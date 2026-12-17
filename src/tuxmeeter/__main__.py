@@ -21,6 +21,9 @@ def build_parser():
 
 
 def bootstrap():
+    """Restarts the program under pw-jack, so the JACK client talks to PipeWire,
+    with the buffer size from the settings. Does nothing if that already happened or pw-jack is missing.
+    """
     if os.environ.get("TUXMEETER_PWJACK") or not shutil.which("pw-jack"):
         return
     env = dict(os.environ, TUXMEETER_PWJACK="1")
@@ -34,6 +37,7 @@ def bootstrap():
 
 
 def report(text):
+    """Shows a startup error on stderr and, if Qt can be loaded, in a dialog."""
     print(text, file=sys.stderr)
     try:
         from PySide6 import QtWidgets

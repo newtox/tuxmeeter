@@ -67,6 +67,7 @@ class EqDialog(QtWidgets.QDialog):
                                key=self.strip.key))
 
     def build_bands(self):
+        """Rebuilds the row of band controls and the band counter, e.g. after adding or removing a band."""
         holder = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(holder)
         row.setContentsMargins(0, 0, 0, 0)
@@ -78,6 +79,9 @@ class EqDialog(QtWidgets.QDialog):
         self.add_btn.setEnabled(len(self.eq["bands"]) < MAX_BANDS)
 
     def band_box(self, i, band):
+        """Builds the controls of one band. Changes are written straight into the band's config.
+        Filter types without gain disable the gain fader.
+        """
         box = QtWidgets.QGroupBox(tr("Band {n}", n=i + 1))
         box.setFixedWidth(140)
         v = QtWidgets.QVBoxLayout(box)
@@ -137,12 +141,16 @@ class EqDialog(QtWidgets.QDialog):
         return box
 
     def changed(self):
+        """Applies an EQ change to the audio, redraws the curve and saves the config soon."""
         self.strip.dsp.refresh_eq()
         self.curve.update()
         self.strip.sync_eq_button()
         self.strip.win.schedule_save()
 
     def replace_eq(self, eq):
+        """Replaces the whole EQ, e.g. with an imported preset, and updates all controls.
+        The EQ dict itself stays the same object, because the channel config points to it.
+        """
         self.eq.clear()
         self.eq.update(eq)
         self.enabled.blockSignals(True)
@@ -155,12 +163,14 @@ class EqDialog(QtWidgets.QDialog):
         self.changed()
 
     def on_enabled(self, on):
+        """Switches the EQ on or off and updates the EQ entry in the effects dialog too."""
         self.eq["enabled"] = on
         self.changed()
         if self.strip.fx_dialog is not None:
             self.strip.fx_dialog.sync_eq_item()
 
     def sync_enabled(self):
+        """Updates the checkbox after the EQ was switched on or off elsewhere."""
         self.enabled.blockSignals(True)
         self.enabled.setChecked(self.eq["enabled"])
         self.enabled.blockSignals(False)
@@ -171,6 +181,7 @@ class EqDialog(QtWidgets.QDialog):
         self.changed()
 
     def on_add_band(self):
+        """Adds a band in the middle of the largest frequency gap, so it doesn't land on an existing one."""
         bands = self.eq["bands"]
         if len(bands) >= MAX_BANDS:
             return
@@ -190,6 +201,7 @@ class EqDialog(QtWidgets.QDialog):
         self.changed()
 
     def on_reset(self):
+        """Puts the bands back to the defaults and keeps the EQ on or off."""
         eq = default_eq()
         eq["enabled"] = self.eq["enabled"]
         self.replace_eq(eq)

@@ -17,9 +17,20 @@ class Mixer:
             self.refresh_routes(k)
 
     def refresh_routes(self, key):
+        """Updates which buses the input sends to, as bus indexes for the audio thread."""
         self.inputs[key].routes = tuple(BUSES.index(b) for b in self.cfg["inputs"][key]["routes"] if b in BUSES)
 
     def run(self, blocks, frames):
+        """Mixes one block: runs each input through its effects, adds it to its buses,
+        runs each bus through its effects and adds the monitor signal to the monitor bus.
+
+        Args:
+            blocks: The audio of each input, shape (2, frames).
+            frames: The block length.
+
+        Returns:
+            The audio of each bus, clipped to ±1, or None for hidden buses.
+        """
         acc = np.zeros((len(BUSES), 2, frames))
         monitor = None
         solo = self.solo_active()
@@ -55,8 +66,10 @@ class Mixer:
         return {k: None if y is None else np.clip(y, -1.0, 1.0) for k, y in outputs.items()}
 
     def solo_active(self):
+        """Whether any visible input is soloed, which silences all others."""
         return any(ch.cfg.get("solo") and ch.cfg.get("enabled", True) for ch in self.inputs.values())
 
     def take_monitor_peak(self):
+        """Returns the monitor's peak per channel since the last call and resets it."""
         p, self.monitor_peak = self.monitor_peak, [0.0, 0.0]
         return p

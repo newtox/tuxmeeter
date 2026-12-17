@@ -19,6 +19,7 @@ class Gain(Effect):
         self.current = None
 
     def process(self, x):
+        """Applies the gain, ramped over the block when it changes, so it doesn't click."""
         target = db_to_lin(self.p["gain"])
         if self.current is None or self.current == target:
             self.current = target
@@ -46,6 +47,7 @@ class FilterEffect(Effect):
         self.filter = Filter()
 
     def update(self):
+        """Rebuilds the filter. Each slope step adds another 12 dB/oct section."""
         p = self.p
         row = biquad({"type": p["type"], "freq": p["freq"], "q": p["q"]}, self.fs)
         self.filter.set([row] * int(p["slope"]))
@@ -74,6 +76,9 @@ class BassEnhancer(Effect):
         self.lp.set([row, row])
 
     def process(self, x):
+        """Adds the low frequencies back, blended with harmonics from soft clipping them.
+        The harmonics make the bass audible on small speakers that can't play the fundamental.
+        """
         p = self.p
         low = self.lp(x)
         drive = p["drive"]
@@ -127,6 +132,7 @@ class Exciter(Effect):
         self.hp.set([row, row])
 
     def process(self, x):
+        """Adds the high frequencies back, blended with harmonics from soft clipping them, for more brilliance."""
         p = self.p
         high = self.hp(x)
         drive = p["drive"]
@@ -150,6 +156,7 @@ class Crystalizer(Effect):
         self.last = np.zeros((2, 1))
 
     def process(self, x):
+        """Sharpens the sound by adding the difference to the previous sample, which lifts the highs."""
         prev = np.concatenate([self.last, x[:, :-1]], axis=1)
         if x.shape[-1]:
             self.last = x[:, -1:]
@@ -173,6 +180,9 @@ class Crusher(Effect):
         self.held = np.zeros((2,))
 
     def process(self, x):
+        """Lowers the sample rate by holding every n-th sample and the bit depth by rounding,
+        for a lo-fi sound. The held sample and phase carry over between blocks.
+        """
         p = self.p
         n = x.shape[-1]
         if not n:
@@ -209,6 +219,9 @@ class Crossfeed(Effect):
         self.lp.set([biquad({"type": "lowpass", "freq": self.p["freq"], "q": 0.6}, self.fs)])
 
     def process(self, x):
+        """Mixes a bit of each side, low-passed and slightly delayed, into the other side,
+        so headphones sound less like the sound is inside the head.
+        """
         n = x.shape[-1]
         cross = self.lp(x[::-1])
         joined = np.concatenate([self.tail, cross], axis=1)
@@ -232,6 +245,7 @@ class StereoTools(Effect):
     )
 
     def process(self, x):
+        """Applies swap and phase inversion, then width (mono is width 0) and balance."""
         p = self.p
         left, right = x[0], x[1]
         if p["swap"]:
@@ -268,5 +282,8 @@ class VoiceSuppressor(Effect):
         self.band.set([hp, hp, lp, lp])
 
     def process(self, x):
+        """Removes what's in the center of the mix within the voice range, which is usually the vocals.
+        Works like karaoke and only for stereo sources.
+        """
         center = self.band(((x[0] + x[1]) / 2)[None, :])
         return x - self.p["amount"] / 100 * center

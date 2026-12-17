@@ -30,6 +30,9 @@ class Delay(Effect):
         self.pos = [0, 0]
 
     def process(self, x):
+        """Delays each side separately and feeds the echo back into the delay line.
+        Works in chunks of at most the delay length, so feedback from inside the same block is used.
+        """
         p = self.p
         n = x.shape[-1]
         fb = p["feedback"] / 100
@@ -57,6 +60,7 @@ class _Comb:
         self.store = 0.0
 
     def run(self, inp, feedback, damp):
+        """Feeds the input through the comb filter with damped feedback (Freeverb style) and returns its output."""
         m = inp.shape[0]
         idx = (self.pos + np.arange(m)) % self.size
         out = self.buf[idx]
@@ -74,6 +78,7 @@ class _Allpass:
         self.pos = 0
 
     def run(self, inp):
+        """Feeds the input through the allpass filter, which diffuses the echoes, and returns its output."""
         m = inp.shape[0]
         idx = (self.pos + np.arange(m)) % self.size
         bufout = self.buf[idx]
@@ -101,12 +106,16 @@ class Reverb(Effect):
     )
 
     def reset(self):
+        """Creates the comb and allpass filters for both sides. The right side is slightly longer for stereo width.
+        Blocks are processed in chunks no longer than the shortest allpass, so its feedback stays correct.
+        """
         scale = self.fs / 44100
         self.combs = [[_Comb(int((c + s) * scale)) for c in COMBS] for s in (0, SPREAD)]
         self.allpasses = [[_Allpass(int((a + s) * scale)) for a in ALLPASSES] for s in (0, SPREAD)]
         self.chunk = min(a.size for side in self.allpasses for a in side)
 
     def process(self, x):
+        """A Freeverb reverb: eight comb filters in parallel, then four allpasses in series, per side."""
         p = self.p
         n = x.shape[-1]
         feedback = p["room"] / 100 * 0.28 + 0.7
@@ -150,6 +159,9 @@ class Pitch(Effect):
         self.phase = 0.0
 
     def process(self, x):
+        """Shifts the pitch with two delay taps that move at the changed speed and fade into each other,
+        so the length of the audio stays the same.
+        """
         p = self.p
         n = x.shape[-1]
         if not n:
@@ -183,6 +195,12 @@ MAX_IR_SECONDS = 6
 
 
 def load_impulse(path, fs):
+    """Loads a WAV impulse response, resampled to the sample rate and cut to a few seconds.
+    It's scaled to a fixed energy, so different files sound about equally loud.
+
+    Raises:
+        ValueError: If the file is silent.
+    """
     rate, data = wavfile.read(path)
     data = np.asarray(data)
     if data.dtype.kind == "i":
@@ -221,6 +239,7 @@ class Convolver(Effect):
         self.error = ""
 
     def update(self):
+        """Loads the impulse response when its path changes. Errors are kept in self.error for the UI."""
         path = self.p["ir"]
         if path == self.loaded:
             return
@@ -237,6 +256,7 @@ class Convolver(Effect):
             self.error = str(e)
 
     def prepare(self, n):
+        """Splits the impulse response into parts of the block size and precomputes their spectra."""
         ir = self.ir
         parts = math.ceil(ir.shape[1] / n)
         padded = np.zeros((ir.shape[0], parts * n))
@@ -248,6 +268,9 @@ class Convolver(Effect):
         self.block = n
 
     def process(self, x):
+        """Convolves the block with the impulse response, using partitioned FFT convolution
+        so long responses don't need one huge FFT per block.
+        """
         n = x.shape[-1]
         if self.ir is None or not n:
             return x

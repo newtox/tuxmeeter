@@ -7,6 +7,7 @@ from ..i18n import tr
 
 
 def install_path():
+    """Where TuxMeeter is installed: the AppImage file, or the source folder."""
     appimage = os.environ.get("APPIMAGE")
     if appimage:
         return Path(appimage)
@@ -14,10 +15,14 @@ def install_path():
 
 
 def show_location_label():
+    """The menu text for showing the install location, depending on whether it runs as AppImage."""
     return tr("Show AppImage in file manager") if os.environ.get("APPIMAGE") else tr("Show installation folder")
 
 
 def file_manager_show(path, method="ShowItems"):
+    """Asks the file manager over D-Bus to show the file or folder.
+    Returns False if there's no file manager that supports it.
+    """
     try:
         from PySide6 import QtDBus
     except ImportError:
@@ -35,6 +40,7 @@ def file_manager_show(path, method="ShowItems"):
 
 
 def reveal(path):
+    """Shows the file in the file manager, or at least opens its folder."""
     path = Path(path)
     if file_manager_show(path, "ShowFolders" if path.is_dir() else "ShowItems"):
         return True

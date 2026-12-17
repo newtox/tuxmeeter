@@ -40,6 +40,7 @@ class DeviceScan(QtCore.QObject):
         threading.Thread(target=self.work, daemon=True).start()
 
     def work(self):
+        """Reads the devices and default devices in a background thread, so the UI doesn't freeze."""
         try:
             nodes = list_nodes()
             defaults = {kind: get_default(kind) for kind in ("sink", "source")}
@@ -243,15 +244,18 @@ class MainWindow(QtWidgets.QMainWindow):
         mark(help_menu.addAction(tr("About {app}", app=APP_NAME), self.show_about), "info")
 
     def mark_icon(self, action, name):
+        """Remembers which icon the menu action gets, so it can be redrawn when the theme changes."""
         self.menu_icons.append((action, name))
         return action
 
     def show_location(self):
+        """Shows the AppImage or install folder in the file manager, or its path if that doesn't work."""
         path = install_path()
         if not reveal(path):
             QtWidgets.QMessageBox.information(self, APP_NAME, str(path))
 
     def apply_icons(self):
+        """Redraws all icons in the current theme's colors."""
         for action, name in self.menu_icons:
             action.setIcon(icon(name))
         self.monitor_icon.setPixmap(pixmap("headphones", COLORS["accent2"], 16))
@@ -278,10 +282,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.restyle()
 
     def on_color_scheme(self, _scheme):
+        """Follows the system's light or dark mode when the theme is set to system."""
         if self.cfg["theme"] == "system":
             self.restyle()
 
     def restyle(self):
+        """Applies the theme and rebuilds the mixer, because some colors are baked into widgets."""
         apply_theme(QtWidgets.QApplication.instance(), self.cfg["theme"])
         self.build_mixer()
         self.apply_icons()
@@ -290,23 +296,27 @@ class MainWindow(QtWidgets.QMainWindow):
             self.tray.apply_icons()
 
     def content_width(self):
+        """The window width needed to show all channels without scrolling."""
         holder = self.scroll.widget()
         margins = self.centralWidget().layout().contentsMargins()
         width = holder.sizeHint().width() + 2 * self.scroll.frameWidth() + margins.left() + margins.right()
         return max(width, MIN_FIT_WIDTH)
 
     def update_limits(self):
+        """Keeps the window from getting wider than the channels need, and tall enough for the strips."""
         holder = self.scroll.widget()
         bar = self.scroll.horizontalScrollBar().sizeHint().height()
         self.scroll.setMinimumHeight(holder.minimumSizeHint().height() + 2 * self.scroll.frameWidth() + bar)
         self.setMaximumWidth(max(self.content_width(), MIN_WIDTH))
 
     def fit_to_channels(self):
+        """Resizes the window to exactly fit the visible channels."""
         if self.isMaximized() or self.isFullScreen():
             self.showNormal()
         self.resize(self.content_width(), self.height())
 
     def resizeEvent(self, event):
+        """Remembers the window size, but not while maximized or fullscreen."""
         super().resizeEvent(event)
         if self.isVisible() and not (self.isMaximized() or self.isFullScreen()):
             size = [self.width(), self.height()]
@@ -319,12 +329,14 @@ class MainWindow(QtWidgets.QMainWindow):
         QtCore.QTimer.singleShot(0, self.update_limits)
 
     def sync_solo(self):
+        """Marks the inputs that are silenced because another input is soloed."""
         solo = any(ch.get("solo") and ch.get("enabled", True) for ch in self.cfg["inputs"].values())
         for strip in self.strips:
             if strip.solo_btn is not None:
                 strip.show_silenced(solo and not strip.cfg.get("solo"))
 
     def clear_solo(self):
+        """Turns solo off on all inputs."""
         for strip in self.strips:
             if strip.solo_btn is not None:
                 strip.solo_btn.blockSignals(True)
@@ -337,6 +349,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.changed()
 
     def stop_monitoring(self):
+        """Turns listening off on all channels."""
         for strip in self.strips:
             if strip.monitor_btn is not None:
                 strip.monitor_btn.setChecked(False)
@@ -347,6 +360,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.changed()
 
     def import_settings(self):
+        """Imports a settings file after asking, then restarts with it."""
         path = ask_open(self, tr("Import settings"), tr("TuxMeeter settings (*.json);;All files (*)"))
         if not path:
             return
@@ -363,6 +377,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.apply_imported(new)
 
     def apply_imported(self, new):
+        """Saves the imported settings and restarts. Language, theme, window size, default devices
+        and whether the menu entry was offered are kept from the current settings.
+        """
         new["language"] = self.cfg["language"]
         for key in ("menu_entry_asked", "theme", "window", "defaults"):
             new[key] = self.cfg.get(key)
@@ -373,6 +390,9 @@ class MainWindow(QtWidgets.QMainWindow):
         QtWidgets.QApplication.quit()
 
     def import_voicemeeter(self):
+        """Imports a Voicemeeter settings file. Shows what was mapped and which devices weren't found,
+        and restarts with the new settings if confirmed.
+        """
         title = tr("Import Voicemeeter settings")
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, title, str(Path.home()), tr("Voicemeeter settings (*.xml);;All files (*)"))
@@ -413,6 +433,7 @@ class MainWindow(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(self, tr("Export settings"), tr("Could not export: {error}", error=e))
 
     def add_to_app_menu(self):
+        """Adds the AppImage to the application menu."""
         try:
             desktop_entry.install(os.environ["APPIMAGE"], ICON_PATH)
         except (OSError, KeyError) as e:
@@ -428,6 +449,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.status_note = tr("Menu entry removed.")
 
     def offer_app_menu(self):
+        """Asks once whether to add the AppImage to the application menu, if it isn't there yet."""
         appimage = os.environ.get("APPIMAGE")
         if not appimage or self.cfg["menu_entry_asked"] or desktop_entry.is_installed(appimage):
             return
@@ -438,6 +460,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.add_to_app_menu()
 
     def set_buffer(self, size):
+        """Saves the buffer size and offers to restart, because it only applies at startup."""
         if size == self.cfg["buffer"]:
             return
         self.cfg["buffer"] = size
@@ -449,6 +472,7 @@ class MainWindow(QtWidgets.QMainWindow):
             QtWidgets.QApplication.quit()
 
     def set_language(self, code):
+        """Saves the language and offers to restart, because it only applies at startup."""
         if code == self.cfg["language"]:
             return
         self.cfg["language"] = code
@@ -460,6 +484,7 @@ class MainWindow(QtWidgets.QMainWindow):
             QtWidgets.QApplication.quit()
 
     def build_monitor_controls(self):
+        """Builds the "Listen on" controls: the output to listen on and its volume."""
         box = QtWidgets.QFrame()
         box.setObjectName("monitorBox")
         box.setSizePolicy(QtWidgets.QSizePolicy.Policy.Maximum, QtWidgets.QSizePolicy.Policy.Fixed)
@@ -489,6 +514,7 @@ class MainWindow(QtWidgets.QMainWindow):
         return box
 
     def fill_monitor_combo(self):
+        """Fills the list of outputs to listen on. Picks the first one if the saved output is hidden."""
         self.monitor_combo.blockSignals(True)
         self.monitor_combo.clear()
         for bus in HW_BUSES:
@@ -515,6 +541,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.changed()
 
     def set_autostart(self, on):
+        """Switches autostart on or off and shows the actual state, also if it failed."""
         try:
             if on:
                 desktop_entry.enable_autostart()
@@ -533,6 +560,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.schedule_save()
 
     def show_window(self):
+        """Brings the window to the front, also from the tray, and shows a pending update."""
         self.show()
         self.setWindowState(self.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
         self.raise_()
@@ -543,6 +571,9 @@ class MainWindow(QtWidgets.QMainWindow):
         QtWidgets.QApplication.quit()
 
     def closeEvent(self, event):
+        """Closing hides the window to the tray if that's enabled, and says so the first time.
+        Otherwise the app quits.
+        """
         if self.tray is not None and self.cfg["close_to_tray"]:
             event.ignore()
             self.hide()
@@ -558,6 +589,9 @@ class MainWindow(QtWidgets.QMainWindow):
         return is_enabled(self.cfg, key)
 
     def build_mixer(self):
+        """Builds all visible strips, grouped by section. Open EQ and effects dialogs are closed,
+        because they belong to the old strips.
+        """
         for strip in self.strips:
             for dialog in (strip.eq_dialog, strip.fx_dialog):
                 if dialog is not None:
@@ -608,6 +642,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.update_limits()
 
     def section_label(self, title, kind):
+        """The colored title of a section, with its icon."""
         color = section_color(kind)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(6)
@@ -626,6 +661,9 @@ class MainWindow(QtWidgets.QMainWindow):
         ChannelsDialog(self).exec()
 
     def set_channel_enabled(self, key, on):
+        """Shows or hides a channel. Virtual channels are also created or removed in PipeWire.
+        If the window fit the channels before, it's resized to fit again.
+        """
         if self.is_enabled(key) == on:
             return
         if self.devices is not None and key in VIRT_INPUTS + VIRT_BUSES:
@@ -642,6 +680,7 @@ class MainWindow(QtWidgets.QMainWindow):
             QtCore.QTimer.singleShot(0, self.fit_to_channels)
 
     def refresh_devices(self):
+        """Searches for devices in the background and spins the reload icon meanwhile."""
         if self.scan.running:
             return
         self.reset_timer.stop()
@@ -654,10 +693,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.scan.start()
 
     def spin(self):
+        """Draws the next frame of the spinning reload icon."""
         self.paint_reload_icon(self.spin_angle)
         self.spin_angle = (self.spin_angle + 30) % 360
 
     def paint_reload_icon(self, angle=None):
+        """Draws the reload icon in the color of its state, rotated while searching."""
         colors = {"busy": COLORS["accent2"], "ok": COLORS["green"], "error": COLORS["danger"]}
         color = colors.get(self.reload_state, COLORS["text"])
         if angle is not None:
@@ -667,12 +708,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reload_action.setIcon(glyph)
 
     def set_reload_state(self, state):
+        """Sets the reload button's state (busy, ok or error) for its style."""
         self.reload_state = state
         self.reload_btn.setProperty("state", state)
         self.reload_btn.style().unpolish(self.reload_btn)
         self.reload_btn.style().polish(self.reload_btn)
 
     def on_scan_done(self, nodes, defaults, error):
+        """Shows the result of the device search: updates the device lists, shows how many were found
+        and which devices are new or gone. Errors are shown in the status bar.
+        """
         self.spin_timer.stop()
         self.reload_action.setEnabled(True)
         if error:
@@ -718,17 +763,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reset_timer.start()
 
     def reset_reload_button(self):
+        """Puts the reload button back to normal after showing the result for a while."""
         self.reload_action.setText(tr("Reload devices"))
         self.set_reload_state("")
         self.paint_reload_icon()
 
     def update_live(self):
+        """Updates the default device marks and app lists of all strips."""
         defaults = dict(self.linker.defaults)
         self.remember_defaults(defaults)
         for strip in self.strips:
             strip.update_live(defaults)
 
     def remember_defaults(self, defaults):
+        """Saves which virtual device is the system default, so it's set again at the next start.
+        If the user switches to another device, that's saved too and the virtual one isn't forced back.
+        """
         for kind, keys in (("sink", VIRT_INPUTS), ("source", VIRT_BUSES)):
             name = defaults.get(kind, "")
             if not name or name == self.seen_defaults.get(kind):
@@ -743,15 +793,20 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.schedule_save()
 
     def app_owner(self, key):
+        """The virtual input the app is assigned to, or None."""
         for k in VIRT_INPUTS:
             if key in self.cfg["inputs"][k]["apps"]:
                 return k
         return None
 
     def app_rows(self):
+        """The most playing apps on any virtual input, so all strips reserve the same height for the list."""
         return max((s.live_app_count() for s in self.strips if s.kind == "virt_in"), default=0)
 
     def assign_app(self, key, target):
+        """Assigns the app to a virtual input, or removes the assignment if target is None.
+        An app can only belong to one input. Released apps are moved back to the default output.
+        """
         for k in VIRT_INPUTS:
             apps = self.cfg["inputs"][k]["apps"]
             if key in apps and k != target:
@@ -766,6 +821,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.changed(relink=True)
 
     def refresh_tooltips(self):
+        """Updates the tooltips that show channel names, after a channel was renamed."""
         for strip in self.strips:
             if strip.is_input:
                 for btn in strip.findChildren(QtWidgets.QPushButton, "route"):
@@ -774,18 +830,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.fill_monitor_combo()
 
     def changed(self, relink=False):
+        """Saves the config soon, and with relink also updates the PipeWire links right away."""
         self.save_timer.start()
         if relink:
             self.linker.poke()
 
     def schedule_save(self):
+        """Saves the config after a short delay, so a moving fader doesn't write on every step."""
         self.save_timer.start()
 
     def tick(self):
+        """Updates all level meters."""
         for strip in self.strips:
             strip.tick()
 
     def update_status(self):
+        """Updates the status bar: sample rate, buffer, DSP load and xruns, plus an error or note."""
         self.update_live()
         c = self.engine.client
         try:

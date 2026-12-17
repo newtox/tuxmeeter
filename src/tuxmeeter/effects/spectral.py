@@ -32,6 +32,10 @@ class NoiseReduction(Effect):
         self.frames_seen = 0
 
     def hop(self, chunk):
+        """Processes one hop with spectral subtraction. The noise estimate follows the quietest level
+        per frequency and slowly rises, so it adapts to changing noise.
+        Frequencies close to the noise are turned down, at most by the reduction.
+        """
         p = self.p
         self.frame = np.concatenate([self.frame[:, HOP:], chunk], axis=1)
         spec = np.fft.rfft(self.frame * self.window, axis=-1)
@@ -54,6 +58,9 @@ class NoiseReduction(Effect):
         return result
 
     def process(self, x):
+        """Collects the audio into hops for the FFT and returns as much as came in.
+        This adds one frame of latency.
+        """
         n = x.shape[-1]
         self.fifo_in = np.concatenate([self.fifo_in, x], axis=1)
         produced = []

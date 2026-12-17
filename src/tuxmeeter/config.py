@@ -30,6 +30,9 @@ def default_eq():
 
 
 def normalize_band(band):
+    """Checks a band from the config file and keeps its values in range.
+    Returns None if the band can't be read.
+    """
     if not isinstance(band, dict):
         return None
     try:
@@ -46,6 +49,12 @@ def normalize_band(band):
 
 
 def normalize_eq(eq, keep_enabled=None):
+    """Checks an EQ from the config file and fills in what's missing.
+
+    Args:
+        eq: The EQ as stored.
+        keep_enabled: Use this on/off state instead of the stored one, e.g. when loading a preset.
+    """
     out = default_eq()
     if not isinstance(eq, dict):
         return out
@@ -60,6 +69,7 @@ def normalize_eq(eq, keep_enabled=None):
 
 
 def normalize_effects(items):
+    """Checks the effect list from the config file. Unknown effects and a second EQ are dropped."""
     from .effects import normalize_effect_cfg
 
     if not isinstance(items, list):
@@ -74,6 +84,7 @@ def normalize_effects(items):
 
 
 def default_channel(key):
+    """The default settings of a channel. Inputs also get routes and solo, virtual inputs an app list."""
     ch = {"name": "", "enabled": True, "device": "", "gain_db": 0.0, "mute": False, "monitor": False,
           "eq": default_eq(), "effects": []}
     if key in INPUTS:
@@ -85,6 +96,7 @@ def default_channel(key):
 
 
 def channel_cfg(cfg, key):
+    """The config of an input or bus by its key."""
     return cfg["inputs"][key] if key in INPUTS else cfg["buses"][key]
 
 
@@ -96,6 +108,7 @@ HIDDEN_BY_DEFAULT = ("HW3", "A3", "A4", "A5", "B3")
 
 
 def default_config():
+    """The settings for a fresh install. Rarely used channels start hidden."""
     cfg = {"language": "en", "theme": "dark", "buffer": DEFAULT_BUFFER, "menu_entry_asked": False,
            "close_to_tray": True, "tray_hint_shown": False, "window": None,
            "defaults": {"sink": None, "source": None}, "update_check": True, "skipped_version": "",
@@ -107,6 +120,13 @@ def default_config():
 
 
 def merge_config(stored, base=None):
+    """Takes the valid values from a stored config over the defaults.
+    Unknown fields and values of the wrong type are ignored, so an old or broken file still loads.
+
+    Args:
+        stored: The config as read from the file.
+        base: The config to merge into, the defaults if not given.
+    """
     cfg = base or default_config()
     if not isinstance(stored, dict):
         return cfg
@@ -150,6 +170,7 @@ def merge_config(stored, base=None):
 
 
 def load_config():
+    """Loads the config file, or the defaults if it's missing or broken."""
     try:
         stored = json.loads(CONFIG_FILE.read_text("utf-8"))
     except (OSError, ValueError):
@@ -158,6 +179,7 @@ def load_config():
 
 
 def _stored(key):
+    """A single value from the config file, without loading the whole config. None if it can't be read."""
     try:
         return json.loads(CONFIG_FILE.read_text("utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
@@ -165,21 +187,25 @@ def _stored(key):
 
 
 def load_language():
+    """The stored language, needed before the window is built."""
     language = _stored("language")
     return language if isinstance(language, str) else "en"
 
 
 def load_theme():
+    """The stored theme, needed before the window is built."""
     value = _stored("theme")
     return value if value in THEMES else "dark"
 
 
 def load_buffer():
+    """The stored buffer size, needed before the audio engine starts."""
     value = _stored("buffer")
     return value if value in BUFFER_SIZES else DEFAULT_BUFFER
 
 
 def save_config(cfg):
+    """Saves the config. Writes to a temporary file first, so a crash can't leave a half-written config."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), "utf-8")

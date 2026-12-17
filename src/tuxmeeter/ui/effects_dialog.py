@@ -64,12 +64,14 @@ class EffectPicker(QtWidgets.QDialog):
         self.search.setFocus()
 
     def apply_filter(self, text):
+        """Hides the effects whose name and category don't contain the search text."""
         needle = text.casefold().strip()
         for i in range(self.list.count()):
             item = self.list.item(i)
             item.setHidden(bool(needle) and needle not in item.data(QtCore.Qt.ItemDataRole.UserRole + 1))
 
     def choose(self, kind):
+        """Reports the chosen effect type and closes the picker."""
         self.picked.emit(kind)
         self.close()
 
@@ -98,6 +100,7 @@ class FloatControl(QtWidgets.QWidget):
         self.spin.valueChanged.connect(self.on_spin)
 
     def to_slider(self, value):
+        """Converts a value to a slider position, on a log scale for parameters like frequencies."""
         p = self.param
         if p.log and p.minimum > 0:
             pos = math.log(value / p.minimum) / math.log(p.maximum / p.minimum)
@@ -106,6 +109,7 @@ class FloatControl(QtWidgets.QWidget):
         return round(min(max(pos, 0.0), 1.0) * STEPS)
 
     def from_slider(self, pos):
+        """Converts a slider position back to a value, see to_slider()."""
         p = self.param
         t = pos / STEPS
         if p.log and p.minimum > 0:
@@ -113,6 +117,7 @@ class FloatControl(QtWidgets.QWidget):
         return p.minimum + t * (p.maximum - p.minimum)
 
     def set_value(self, value):
+        """Sets slider and spin box without triggering a change."""
         for w in (self.slider, self.spin):
             w.blockSignals(True)
         self.spin.setValue(value)
@@ -167,6 +172,9 @@ class ParamPanel(QtWidgets.QWidget):
         self.show_status()
 
     def make_control(self, param):
+        """Builds the right control for a parameter: slider, spin box, checkbox, list or file picker.
+        Changes go straight to the effect.
+        """
         value = self.fx_cfg["params"][param.key]
         if param.kind == "float":
             w = FloatControl(param, float(value))
@@ -212,6 +220,7 @@ class ParamPanel(QtWidgets.QWidget):
         return w
 
     def set_param(self, key, value):
+        """Saves a parameter, applies it to the running effect and shows any error it reports."""
         self.fx_cfg["params"][key] = value
         fx = self.dialog.dsp.effect_for(self.fx_cfg)
         if fx is not None:
@@ -220,6 +229,7 @@ class ParamPanel(QtWidgets.QWidget):
         self.dialog.strip.win.schedule_save()
 
     def show_status(self):
+        """Shows the effect's error, e.g. a missing library or an impulse response that can't be loaded."""
         fx = self.dialog.dsp.effect_for(self.fx_cfg)
         error = getattr(fx, "error", "") if fx is not None else ""
         if error and fx.kind == "convolver":
@@ -228,6 +238,7 @@ class ParamPanel(QtWidgets.QWidget):
         self.status.setVisible(bool(error))
 
     def on_reset(self):
+        """Puts all parameters back to their defaults."""
         defaults = default_params(self.fx_cfg["type"])
         for param in self.cls.params:
             self.fx_cfg["params"][param.key] = defaults[param.key]
@@ -283,6 +294,7 @@ class EffectsDialog(QtWidgets.QDialog):
 
     @property
     def chain(self):
+        """The channel's effect list in the config, created if it doesn't exist yet."""
         return self.strip.cfg.setdefault("effects", [])
 
     def retitle(self):
@@ -290,6 +302,9 @@ class EffectsDialog(QtWidgets.QDialog):
                                key=self.strip.key))
 
     def rebuild(self, select=None):
+        """Rebuilds the effect list and selects the given effect, or the first one.
+        Adds the EQ entry if the chain has none, so it can be moved like the other effects.
+        """
         if not any(c.get("type") == EQ_SLOT for c in self.chain):
             self.chain.append(eq_slot())
             self.dsp.refresh_effects()
@@ -316,15 +331,18 @@ class EffectsDialog(QtWidgets.QDialog):
         self.sync_remove_button(target)
 
     def sync_remove_button(self, fx_cfg):
+        """The EQ can't be removed, only switched off."""
         self.remove_btn.setEnabled(fx_cfg is not None and fx_cfg.get("type") != EQ_SLOT)
 
     def cfg_for(self, item):
+        """The effect config behind a list item. Items store the config's id(), not a copy."""
         if item is None:
             return None
         key = item.data(QtCore.Qt.ItemDataRole.UserRole)
         return next((c for c in self.chain if id(c) == key), None)
 
     def show_panel(self, fx_cfg):
+        """Shows the parameters of the selected effect, a hint for the EQ, or a hint if there are no effects."""
         if fx_cfg is None:
             empty = QtWidgets.QLabel(tr("No effects yet. Click “+ Add effect” to start."))
             empty.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -337,6 +355,7 @@ class EffectsDialog(QtWidgets.QDialog):
         self.panel_area.setWidget(ParamPanel(self, fx_cfg))
 
     def eq_panel(self):
+        """The panel for the EQ entry: explains its position in the chain and opens the EQ."""
         panel = QtWidgets.QWidget()
         v = QtWidgets.QVBoxLayout(panel)
         title = QtWidgets.QLabel(effect_name(EQ_SLOT))
@@ -355,6 +374,7 @@ class EffectsDialog(QtWidgets.QDialog):
         return panel
 
     def sync_eq_item(self):
+        """Updates the EQ's checkbox after it was switched on or off in the EQ dialog."""
         for i in range(self.list.count()):
             item = self.list.item(i)
             fx_cfg = self.cfg_for(item)
@@ -365,6 +385,12 @@ class EffectsDialog(QtWidgets.QDialog):
                 self.list.blockSignals(False)
 
     def commit(self, select=None, rebuild=True):
+        """Applies a change of the chain to the audio, updates the FX button and saves soon.
+
+        Args:
+            select: The effect to select after rebuilding the list.
+            rebuild: Rebuild the list, not needed if it already shows the change.
+        """
         self.dsp.refresh_effects()
         self.strip.sync_fx_button()
         self.strip.win.schedule_save()
@@ -379,6 +405,7 @@ class EffectsDialog(QtWidgets.QDialog):
         picker.show()
 
     def add_effect(self, kind):
+        """Adds a new effect with default parameters, before the EQ if the EQ is last."""
         fx_cfg = new_effect_cfg(kind)
         if self.chain and self.chain[-1]["type"] == EQ_SLOT:
             self.chain.insert(len(self.chain) - 1, fx_cfg)
@@ -392,6 +419,7 @@ class EffectsDialog(QtWidgets.QDialog):
         self.sync_remove_button(fx_cfg)
 
     def on_item_changed(self, item):
+        """The checkbox bypasses the effect. For the EQ entry it switches the EQ on or off."""
         fx_cfg = self.cfg_for(item)
         if fx_cfg is None:
             return
@@ -408,12 +436,14 @@ class EffectsDialog(QtWidgets.QDialog):
         self.commit(rebuild=False)
 
     def on_moved(self, *_args):
+        """Applies the new order after an effect was dragged."""
         order = [self.list.item(i).data(QtCore.Qt.ItemDataRole.UserRole) for i in range(self.list.count())]
         by_id = {id(c): c for c in self.chain}
         self.chain[:] = [by_id[k] for k in order if k in by_id]
         self.commit(rebuild=False)
 
     def on_remove(self):
+        """Removes the selected effect and selects the one that took its place."""
         fx_cfg = self.cfg_for(self.list.currentItem())
         if fx_cfg is None or fx_cfg["type"] == EQ_SLOT:
             return
@@ -423,6 +453,9 @@ class EffectsDialog(QtWidgets.QDialog):
         self.commit(select)
 
     def on_import(self):
+        """Imports an effect chain and asks whether it replaces the current one or is added to it.
+        Only one EQ entry is kept.
+        """
         path = ask_open(self, tr("Import effects"), tr("Effect presets (*.json);;All files (*)"))
         if not path:
             return
@@ -457,6 +490,7 @@ class EffectsDialog(QtWidgets.QDialog):
         self.commit(chain[0])
 
     def on_export(self):
+        """Exports the chain as a TuxMeeter effects preset."""
         if not any(c["type"] != EQ_SLOT for c in self.chain):
             QtWidgets.QMessageBox.information(self, tr("Export effects"), tr("There are no effects to export."))
             return

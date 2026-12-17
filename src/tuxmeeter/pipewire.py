@@ -10,6 +10,7 @@ from .i18n import tr
 
 
 def run(cmd):
+    """Runs a command and returns its output. Raises RuntimeError with the error output if it fails."""
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip() or tr("{program} failed", program=cmd[0]))
@@ -17,6 +18,7 @@ def run(cmd):
 
 
 def try_run(cmd):
+    """Runs a command and returns whether it succeeded, without raising."""
     try:
         run(cmd)
         return True
@@ -35,6 +37,9 @@ class VirtualDevices:
                 try_run(["pactl", "unload-module", cols[0]])
 
     def load(self, key):
+        """Creates the virtual device as a null sink, unless it already exists.
+        Inputs become a sink apps can play to, buses a source apps can record from.
+        """
         if key in self.modules:
             return
         args = ["module-null-sink"]
@@ -46,6 +51,7 @@ class VirtualDevices:
         self.modules[key] = run(["pactl", "load-module", *args]).strip()
 
     def unload(self, key):
+        """Removes the virtual device, if it was loaded."""
         mid = self.modules.pop(key, None)
         if mid:
             try_run(["pactl", "unload-module", mid])
@@ -60,6 +66,9 @@ class VirtualDevices:
                 try_run(["pactl", f"set-default-{kind}", name])
 
     def create(self, cfg):
+        """Creates all enabled virtual devices after removing old ones,
+        then sets the default devices the user chose or puts back the previous ones.
+        """
         self.purge()
 
         def load_enabled():
@@ -72,6 +81,9 @@ class VirtualDevices:
         self.restore_defaults(cfg, before)
 
     def restore_defaults(self, cfg, before):
+        """Sets the default playback and recording device to the virtual device chosen in the config.
+        If none is chosen, the defaults from before are put back, unless they were TuxMeeter's own.
+        """
         for kind in ("sink", "source"):
             wanted = cfg.get("defaults", {}).get(kind)
             if wanted in self.modules:
@@ -80,14 +92,17 @@ class VirtualDevices:
                 try_run(["pactl", f"set-default-{kind}", before[kind]])
 
     def set_enabled(self, key, on):
+        """Creates or removes a virtual device while keeping the user's default devices."""
         self.keep_defaults(lambda: self.load(key) if on else self.unload(key))
 
     def teardown(self):
+        """Removes all virtual devices, in the reverse order they were created."""
         for key in reversed(list(self.modules)):
             self.unload(key)
 
 
 def get_default(kind):
+    """The name of the default sink or source, or an empty string if pactl fails."""
     try:
         return run(["pactl", f"get-default-{kind}"]).strip()
     except RuntimeError:
@@ -95,6 +110,12 @@ def get_default(kind):
 
 
 def list_nodes():
+    """The audio devices from pw-dump that can be chosen as input or output, sorted by name.
+    TuxMeeter's own devices are left out.
+
+    Returns:
+        Two lists of (node name, description): sources and sinks.
+    """
     data = json.loads(run(["pw-dump"]) or "[]")
     sources, sinks = [], []
     for obj in data:
@@ -125,6 +146,7 @@ ALSA_PLUGIN = re.compile(r"^ALSA plug-in \[(.+)\]$")
 
 
 def _clean(value):
+    """Strips the ALSA plug-in [...] wrapper from a name and turns placeholder names into an empty string."""
     value = str(value or "").strip()
     match = ALSA_PLUGIN.match(value)
     if match:
@@ -133,6 +155,9 @@ def _clean(value):
 
 
 def process_name(pid):
+    """The program name from the process' command line, preferring a Windows .exe for Wine games.
+    Wrappers like wine or python are skipped. Empty if the process can't be read.
+    """
     try:
         args = Path(f"/proc/{int(pid)}/cmdline").read_bytes().split(b"\0")
     except (OSError, TypeError, ValueError):
@@ -150,6 +175,15 @@ def process_name(pid):
 
 
 def identify_app(props, lookup=process_name):
+    """Works out which app a stream belongs to, so it can be assigned to a virtual input.
+
+    Args:
+        props: The stream's PipeWire properties.
+        lookup: Finds the program name for a process ID, replaceable in tests.
+
+    Returns:
+        A stable key for the app and a name to show for it.
+    """
     binary = _clean(props.get("application.process.binary"))
     name = _clean(props.get("application.name"))
     exe = ""
@@ -163,6 +197,12 @@ def identify_app(props, lookup=process_name):
 
 
 def split_lr(ports):
+    """Picks the left and right port from a device's ports.
+    Mono devices use their one port for both sides.
+
+    Returns:
+        The left and right port, or (None, None) if the device has no usable ports.
+    """
     def find(tags):
         for p in ports:
             short = p.rpartition(":")[2].upper()
@@ -196,13 +236,18 @@ class Linker(threading.Thread):
         self.defaults = {"sink": "", "source": ""}
 
     def poke(self):
+        """Wakes the loop so changes are applied right away instead of at the next poll."""
         self.wake.set()
 
     def stop(self):
+        """Ends the loop."""
         self.stopped.set()
         self.wake.set()
 
     def run(self):
+        """Applies the app routing and the links every 2 seconds, or earlier after poke().
+        Errors are kept in self.error for the UI instead of stopping the thread.
+        """
         while not self.stopped.is_set():
             self.defaults = {kind: get_default(kind) for kind in ("sink", "source")}
             try:
@@ -217,10 +262,12 @@ class Linker(threading.Thread):
 
     @staticmethod
     def ports(flag):
+        """All output (-o) or input (-i) ports from pw-link."""
         return [line.strip() for line in run(["pw-link", flag]).splitlines() if line.strip()]
 
     @staticmethod
     def current_links():
+        """The existing links between ports, as (output, input) pairs from pw-link -l."""
         links, current = set(), None
         for line in run(["pw-link", "-l"]).splitlines():
             stripped = line.strip()
@@ -231,6 +278,12 @@ class Linker(threading.Thread):
         return links
 
     def desired(self):
+        """The links TuxMeeter needs: from each enabled input's device to the mixer,
+        and from the mixer's bus outputs to each enabled bus device.
+
+        Returns:
+            A set of (output port, input port) pairs.
+        """
         outs, ins = self.ports("-o"), self.ports("-i")
         own_in = {p.rpartition(":")[2]: p for p in ins if p.rpartition(":")[2].startswith(PORT_TAG)}
         own_out = {p.rpartition(":")[2]: p for p in outs if p.rpartition(":")[2].startswith(PORT_TAG)}
@@ -262,6 +315,12 @@ class Linker(threading.Thread):
 
     @staticmethod
     def app_streams():
+        """The apps currently playing audio, with the sink each one plays to.
+        TuxMeeter's own streams are left out.
+
+        Returns:
+            A list of (stream index, app key, app name, sink name).
+        """
         sinks = {}
         for line in run(["pactl", "list", "short", "sinks"]).splitlines():
             cols = line.split("\t")
@@ -277,6 +336,9 @@ class Linker(threading.Thread):
         return streams
 
     def apply_apps(self):
+        """Moves the streams of apps assigned to a virtual input there.
+        Apps whose assignment was just removed are moved back to the default output.
+        """
         owner = {app: virt_node(k) for k in VIRT_INPUTS if is_enabled(self.cfg, k)
                  for app in self.cfg["inputs"][k].get("apps", [])}
         released, self.released = self.released, set()
@@ -296,6 +358,7 @@ class Linker(threading.Thread):
                     try_run(["pactl", "move-sink-input", index, fallback])
 
     def reconcile(self):
+        """Creates the missing links and removes the ones TuxMeeter no longer needs."""
         want = self.desired()
         have = self.current_links()
         for out_port, in_port in want - have:

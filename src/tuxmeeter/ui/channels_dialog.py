@@ -48,6 +48,7 @@ class ChannelsDialog(QtWidgets.QDialog):
         root.addLayout(row)
 
     def toggle(self, key, on):
+        """Shows or hides the channel. Resets the checkbox if the change didn't work."""
         self.win.set_channel_enabled(key, on)
         check = self.boxes[key]
         if check.isChecked() != self.win.is_enabled(key):

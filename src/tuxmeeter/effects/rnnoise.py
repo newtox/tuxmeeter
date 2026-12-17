@@ -17,6 +17,9 @@ _lib = None
 
 
 def library_candidates():
+    """The places librnnoise.so is looked for: TUXMEETER_RNNOISE, the bundled copy,
+    the pyrnnoise package and the system library path.
+    """
     env = os.environ.get("TUXMEETER_RNNOISE")
     if env:
         yield Path(env)
@@ -37,6 +40,7 @@ def missing_message():
 
 
 def load_library():
+    """Loads librnnoise once and sets the function signatures. Returns None if it isn't found."""
     global _lib
     if _lib is not None:
         return _lib
@@ -66,6 +70,7 @@ class _State:
         self.out_ptr = self.out.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
 
     def run(self, frame):
+        """Denoises one frame of 480 samples and returns the clean frame and the voice probability."""
         self.inp[:] = frame * SCALE
         vad = self.lib.rnnoise_process_frame(self.ptr, self.out_ptr, self.inp_ptr)
         return self.out / SCALE, float(vad)
@@ -90,6 +95,9 @@ class VoiceDenoiser(Effect):
     )
 
     def reset(self):
+        """Loads RNNoise and creates a denoiser per channel. RNNoise only works at 48 kHz,
+        otherwise the effect passes the audio through and shows the error.
+        """
         self.error = ""
         self.lib = load_library()
         if self.lib is None:
@@ -106,6 +114,9 @@ class VoiceDenoiser(Effect):
         self.hold_left = 0
 
     def frame(self, chunk):
+        """Denoises one frame and mutes it when no voice is detected, with a hold time after speech.
+        Mono input is only denoised once.
+        """
         p = self.p
         mono = np.allclose(chunk[0], chunk[1])
         clean0, vad0 = self.states[0].run(chunk[0])
@@ -129,6 +140,9 @@ class VoiceDenoiser(Effect):
         return (clean * ramp) * mix + chunk * (1 - mix)
 
     def process(self, x):
+        """Collects the audio into 480-sample frames for RNNoise and returns as much as came in.
+        This adds one frame of latency.
+        """
         if self.lib is None:
             return x
         n = x.shape[-1]

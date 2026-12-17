@@ -57,12 +57,14 @@ SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" 
 
 
 def ratio():
+    """The pixel ratio to render icons at, at least 2, so they stay sharp on scaled screens."""
     app = QtWidgets.QApplication.instance()
     screen = app.primaryScreen() if app is not None else None
     return max(2.0, screen.devicePixelRatio() if screen is not None else 1.0)
 
 
 def pixmap(name, color=None, size=18, angle=0.0):
+    """Renders one of the line icons in the given color and size, rotated if angle is set."""
     scale = ratio()
     px = QtGui.QPixmap(round(size * scale), round(size * scale))
     px.fill(QtCore.Qt.GlobalColor.transparent)
@@ -83,6 +85,7 @@ def pixmap(name, color=None, size=18, angle=0.0):
 
 
 def icon(name, color=None, checked=None, size=18):
+    """A QIcon with a normal, a disabled and a checked look. checked is the color when it's on."""
     result = QtGui.QIcon()
     result.addPixmap(pixmap(name, color, size), QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
     result.addPixmap(pixmap(name, COLORS["muted"], size), QtGui.QIcon.Mode.Disabled, QtGui.QIcon.State.Off)

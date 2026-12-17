@@ -21,11 +21,13 @@ def icon_path():
 
 
 def quote_exec(path):
+    """Quotes a path for the Exec line of a .desktop file, escaping what the spec requires."""
     escaped = str(path).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$")
     return f'"{escaped}"'
 
 
 def render(exec_path):
+    """The content of the app menu entry that starts the given program."""
     return "\n".join([
         "[Desktop Entry]",
         "Type=Application",
@@ -45,6 +47,7 @@ def render(exec_path):
 
 
 def is_installed(exec_path):
+    """Whether the app menu entry exists and points to this program."""
     try:
         return quote_exec(exec_path) in entry_path().read_text("utf-8")
     except OSError:
@@ -52,12 +55,14 @@ def is_installed(exec_path):
 
 
 def _refresh():
+    """Updates the desktop database, so the menu picks up the change. Optional, if the tool is installed."""
     tool = shutil.which("update-desktop-database")
     if tool:
         subprocess.run([tool, str(entry_path().parent)], capture_output=True, timeout=10)
 
 
 def install(exec_path, icon_source):
+    """Adds TuxMeeter to the app menu with its icon. Returns the path of the menu entry."""
     icon_path().parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(icon_source, icon_path())
     entry_path().parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +78,7 @@ def remove():
 
 
 def retarget(old, new):
+    """Points the menu and autostart entries to the new path, e.g. after an update renamed the AppImage."""
     if is_installed(old):
         entry_path().write_text(render(new), "utf-8")
         _refresh()
@@ -93,6 +99,9 @@ def autostart_path():
 
 
 def launch_command():
+    """The command that starts this TuxMeeter: the AppImage, the installed program,
+    or Python with this source folder.
+    """
     appimage = os.environ.get("APPIMAGE")
     if appimage:
         return [appimage]
@@ -104,6 +113,7 @@ def launch_command():
 
 
 def render_autostart(command):
+    """The content of the autostart entry. It starts minimized to the tray, after the panel is up."""
     return "\n".join([
         "[Desktop Entry]",
         "Type=Application",
@@ -126,6 +136,7 @@ def autostart_enabled():
 
 
 def enable_autostart(command=None):
+    """Starts TuxMeeter at login, with the given command or the current one."""
     path = autostart_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_autostart(command or launch_command()), "utf-8")
@@ -137,6 +148,7 @@ def disable_autostart():
 
 
 def refresh_autostart():
+    """Updates the autostart entry if the program has moved. Returns whether it changed."""
     if not autostart_enabled():
         return False
     wanted = render_autostart(launch_command())

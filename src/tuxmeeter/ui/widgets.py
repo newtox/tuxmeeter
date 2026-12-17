@@ -18,6 +18,7 @@ class Fader(QtWidgets.QSlider):
         self.setPageStep(30)
 
     def mouseDoubleClickEvent(self, event):
+        """Double-clicking puts the fader back to its reset value, usually 0 dB."""
         self.setValue(self.reset)
 
 
@@ -30,6 +31,7 @@ class Meter(QtWidgets.QWidget):
         self.levels = [-90.0, -90.0]
 
     def push(self, peaks):
+        """Shows new peak levels. The meter jumps up at once and falls back slowly."""
         for i, p in enumerate(peaks):
             db = 20 * math.log10(p) if p > 1e-6 else -90.0
             self.levels[i] = db if db > self.levels[i] else max(db, self.levels[i] - 1.5)
@@ -71,6 +73,7 @@ class EqCurve(QtWidgets.QWidget):
         self.setMinimumSize(560, 200)
 
     def paintEvent(self, _):
+        """Draws the grid, the EQ's frequency response and a dot per active band."""
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QtGui.QColor(COLORS["base"]))

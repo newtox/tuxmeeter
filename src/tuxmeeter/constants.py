@@ -30,7 +30,9 @@ BAND_DEFAULTS = [
 
 
 def virt_node(key):
+    """The PipeWire node name of a virtual input or bus."""
     return NODE_PREFIX + key.lower()
 
 def virt_desc(key):
+    """The name a virtual input or bus is shown with in other apps."""
     return f"TuxMeeter-{key}"

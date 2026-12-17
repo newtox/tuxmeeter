@@ -25,6 +25,7 @@ DEVICE_SUFFIXES = re.compile(
 
 
 def short_device(desc):
+    """Shortens a device description by removing suffixes like "Analog Stereo"."""
     return DEVICE_SUFFIXES.sub("", desc).strip() or desc
 
 
@@ -179,6 +180,11 @@ class Strip(QtWidgets.QFrame):
         v.addLayout(bottom)
 
     def split_apps(self):
+        """Splits the assigned apps into those playing right now, sorted by name, and the idle ones.
+
+        Returns:
+            The running apps as key to name, and the lists of live and idle app keys.
+        """
         running = dict(self.win.linker.running_apps)
         apps = self.cfg["apps"]
         live = sorted((a for a in apps if a in running), key=lambda a: running[a].casefold())
@@ -186,14 +192,19 @@ class Strip(QtWidgets.QFrame):
         return running, live, idle
 
     def live_app_count(self):
+        """How many of the assigned apps are playing right now."""
         return len(self.split_apps()[1])
 
     def app_line(self, color, text, width):
+        """One line of the app list: a colored dot and the name, shortened to fit the width."""
         metrics = self.apps_label.fontMetrics()
         text = metrics.elidedText(text, QtCore.Qt.TextElideMode.ElideRight, width - metrics.horizontalAdvance("● "))
         return f'<span style="color:{color}">●</span> {html.escape(text)}'
 
     def sync_apps_label(self):
+        """Updates the list of assigned apps under the strip. Playing apps come first in green.
+        If not all fit, the rest is summarized as "+n more". The tooltip lists all of them.
+        """
         self.apps_label.ensurePolished()
         rows = max(APP_ROWS, self.win.app_rows())
         self.apps_label.setFixedHeight(rows * self.apps_label.fontMetrics().lineSpacing() + 2)
@@ -223,6 +234,7 @@ class Strip(QtWidgets.QFrame):
         self.apps_btn.setText(tr("Apps ({n}) …", n=len(apps)))
 
     def show_default(self, active):
+        """Shows whether this virtual device is the system default, and restyles the button."""
         if self.kind == "virt_in":
             tip = tr("This is the system-wide default output") if active else tr(
                 "Make this the system-wide default output")
@@ -237,6 +249,12 @@ class Strip(QtWidgets.QFrame):
             self.default_btn.style().polish(self.default_btn)
 
     def update_live(self, defaults):
+        """Updates what changes while running: whether the device is the system default
+        and, for virtual inputs, the app list.
+
+        Args:
+            defaults: The current default sink and source.
+        """
         if self.kind in ("virt_in", "virt_bus"):
             kind = "sink" if self.kind == "virt_in" else "source"
             self.show_default(defaults.get(kind) == virt_node(self.key))
@@ -256,9 +274,11 @@ class Strip(QtWidgets.QFrame):
         self.sub.setToolTip(tr("The selected device is the system-wide default") if is_default else "")
 
     def sub_text(self):
+        """The line under the title: the key, if the channel has a custom name."""
         return self.key if self.cfg["name"] else ""
 
     def contextMenuEvent(self, event):
+        """Right-click menu to hide the channel or open the channel list."""
         menu = QtWidgets.QMenu(self)
         hide = menu.addAction(tr("Hide channel"))
         hide.setToolTip(tr("Show it again under Audio → Channels …"))
@@ -270,6 +290,9 @@ class Strip(QtWidgets.QFrame):
             self.win.open_channels()
 
     def open_apps_menu(self):
+        """Shows the running and assigned apps to tick which ones play through this input.
+        Apps assigned to another input show its key.
+        """
         menu = QtWidgets.QMenu(self)
         running = dict(self.win.linker.running_apps)
         keys = sorted(set(running) | set(self.cfg["apps"]), key=lambda k: running.get(k, k).casefold())
@@ -290,6 +313,7 @@ class Strip(QtWidgets.QFrame):
         menu.exec(self.apps_btn.mapToGlobal(QtCore.QPoint(0, self.apps_btn.height())))
 
     def set_devices(self, devices):
+        """Fills the device list. A chosen device that isn't connected stays in the list, marked as such."""
         if self.combo is None:
             return
         self.combo.blockSignals(True)
@@ -316,6 +340,7 @@ class Strip(QtWidgets.QFrame):
         self.win.changed(relink=True)
 
     def on_make_default(self):
+        """Makes this virtual device the system default for output or microphone."""
         kind = "sink" if self.kind == "virt_in" else "source"
         if try_run(["pactl", f"set-default-{kind}", virt_node(self.key)]):
             self.win.linker.defaults[kind] = virt_node(self.key)
@@ -323,6 +348,7 @@ class Strip(QtWidgets.QFrame):
             self.win.update_live()
 
     def on_rename(self):
+        """Saves the new name. An empty name or the key itself resets it."""
         text = self.title.text().strip()
         self.cfg["name"] = "" if text in ("", default_name(self.key)) else text
         self.title.setText(channel_name(self.cfg, self.key))
@@ -337,6 +363,7 @@ class Strip(QtWidgets.QFrame):
         self.win.changed()
 
     def on_route(self, bus, on):
+        """Switches the route to the bus on or off. Routes are kept in bus order."""
         routes = [b for b in self.cfg["routes"] if b != bus] + ([bus] if on else [])
         self.cfg["routes"] = [b for b in BUSES if b in routes]
         self.win.engine.refresh_routes(self.key)
@@ -365,6 +392,7 @@ class Strip(QtWidgets.QFrame):
         self.win.changed()
 
     def show_silenced(self, on):
+        """Marks the mute button when the channel is silenced by another channel's solo."""
         if self.mute.property("silenced") == on:
             return
         self.mute.setProperty("silenced", on)
@@ -378,10 +406,12 @@ class Strip(QtWidgets.QFrame):
         self.win.changed()
 
     def update_gain_label(self):
+        """Shows the fader value in dB, or −∞ at the bottom."""
         db = self.cfg["gain_db"]
         self.gain_label.setText("−∞" if db <= -60 else f"{db:+.1f} dB")
 
     def sync_eq_button(self):
+        """Highlights the EQ button when the EQ is on."""
         self.eq_btn.setProperty("active", bool(self.cfg["eq"]["enabled"]))
         self.eq_btn.style().unpolish(self.eq_btn)
         self.eq_btn.style().polish(self.eq_btn)
@@ -394,6 +424,7 @@ class Strip(QtWidgets.QFrame):
         self.eq_dialog.activateWindow()
 
     def sync_fx_button(self):
+        """Shows the number of active effects on the FX button and lists them in its tooltip."""
         active = [fx for fx in self.cfg.get("effects", []) if fx.get("type") != "eq" and fx.get("enabled", True)]
         self.fx_btn.setProperty("active", bool(active))
         self.fx_btn.setText(f"FX {len(active)}" if active else "FX")
@@ -410,4 +441,5 @@ class Strip(QtWidgets.QFrame):
         self.fx_dialog.activateWindow()
 
     def tick(self):
+        """Updates the level meter with the peaks since the last tick."""
         self.meter.push(self.dsp.take_peak())

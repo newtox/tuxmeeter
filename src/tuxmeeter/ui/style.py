@@ -69,6 +69,7 @@ SECTIONS = {"hw_in": "accent", "virt_in": "accent2", "hw_bus": "green", "virt_bu
 
 
 def section_color(kind):
+    """The accent color of a mixer section, e.g. hw_in."""
     return COLORS[SECTIONS[kind]]
 
 
@@ -223,6 +224,9 @@ QMessageBox QLabel { color: $text; }
 
 
 def resolve_theme(name, app=None):
+    """The theme to use: dark or light as named, or for system the desktop's color scheme.
+    Falls back to dark if Qt can't tell.
+    """
     if name in THEMES:
         return name
     app = app or QApplication.instance()
@@ -233,6 +237,7 @@ def resolve_theme(name, app=None):
 
 
 def apply_theme(app, name="dark"):
+    """Applies the theme's colors to the palette and the stylesheet of the whole app."""
     COLORS.clear()
     COLORS.update(THEMES[resolve_theme(name, app)])
     app.setStyle("Fusion")

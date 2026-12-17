@@ -22,6 +22,9 @@ from .ui.window import MainWindow
 
 
 def acquire_lock():
+    """Takes the lock that allows only one TuxMeeter per user.
+    Returns the lock's file descriptor, or None if another instance holds it.
+    """
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     fd = os.open(RUNTIME_DIR / f"{APP_ID}.lock", os.O_CREAT | os.O_RDWR, 0o600)
     try:
@@ -38,6 +41,12 @@ SHUTDOWN_TIMEOUT = 6
 
 
 def contact_running_instance():
+    """Asks the running instance to show its window, and tells it our version.
+
+    Returns:
+        "quit" if it's older and quits so this one can take over, "shown" if it showed its window,
+        or None if it can't be reached.
+    """
     socket = QtNetwork.QLocalSocket()
     socket.connectToServer(SERVER_NAME)
     if not socket.waitForConnected(500):
@@ -50,6 +59,7 @@ def contact_running_instance():
 
 
 def handle_instance_message(win, data):
+    """Answers a second instance: quits if it's a newer version, otherwise shows the window."""
     if updater.hand_over(data):
         return "quit"
     win.show_window()
@@ -57,6 +67,7 @@ def handle_instance_message(win, data):
 
 
 def listen_for_instances(win):
+    """Listens on a local socket for instances started later, see contact_running_instance()."""
     QtNetwork.QLocalServer.removeServer(SERVER_NAME)
     server = QtNetwork.QLocalServer(win)
 
@@ -79,6 +90,7 @@ def listen_for_instances(win):
 
 
 def wait_for_lock(seconds=20.0):
+    """Waits until the old instance has quit and released the lock. None if it takes too long."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         lock = acquire_lock()
@@ -89,6 +101,9 @@ def wait_for_lock(seconds=20.0):
 
 
 def retry(action, attempts):
+    """Runs the action and tries again after 1.5 s if it fails, up to attempts times.
+    At login PipeWire may not be ready yet, so autostart tries more than once.
+    """
     for attempt in range(attempts):
         try:
             return action()
@@ -100,6 +115,9 @@ def retry(action, attempts):
 
 
 def restart_command(win, argv):
+    """The command and environment to start TuxMeeter again, e.g. after an update.
+    The AppImage's and our own audio variables are removed, so the new process sets them up fresh.
+    """
     args = [a for a in argv[1:] if a != "--minimized"]
     env = updater.clean_environment(os.environ)
     env.pop("TUXMEETER_PWJACK", None)
@@ -113,12 +131,14 @@ def restart_command(win, argv):
 
 
 def start_after_exit(command, env):
+    """Starts the command once this process has exited, through a small shell loop."""
     script = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$@"'
     subprocess.Popen(["sh", "-c", script, str(os.getpid()), *command], env=env, start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def guard_shutdown():
+    """Kills the process if quitting hangs, and writes where it hung to shutdown.log."""
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         guard_shutdown.log = open(LOG_DIR / "shutdown.log", "w")
@@ -128,6 +148,10 @@ def guard_shutdown():
 
 
 def run(argv):
+    """Starts the app: checks the needed programs, makes sure only one instance runs, creates the
+    virtual devices, starts the audio engine and the linker, and shows the window.
+    Cleans everything up again when the app quits. Returns the exit code.
+    """
     minimized = "--minimized" in argv
     app = QtWidgets.QApplication(argv)
     app.setApplicationName(APP_NAME)

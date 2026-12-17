@@ -21,6 +21,7 @@ class Param:
 
 
 def num(key, label, minimum, maximum, default, unit="", decimals=1, log=False):
+    """A decimal parameter with a slider. log makes the slider logarithmic, e.g. for frequencies."""
     return Param(key, label, minimum, maximum, default, unit, decimals, "float", (), log)
 
 
@@ -37,6 +38,7 @@ def choice(key, label, choices, default):
 
 
 def file(key, label):
+    """A parameter that holds a file path, e.g. an impulse response."""
     return Param(key, label, default="", kind="file")
 
 
@@ -54,15 +56,19 @@ class Effect:
 
     @property
     def p(self):
+        """The effect's current parameters from the config."""
         return self.cfg["params"]
 
     def reset(self):
+        """Clears the effect's internal state. Overridden by effects that have one."""
         pass
 
     def update(self):
+        """Applies changed parameters. Overridden by effects that precompute something from them."""
         pass
 
     def process(self, x):
+        """Processes a block of shape (channels, samples) and returns the result. The default passes it through."""
         return x
 
 
@@ -73,9 +79,13 @@ class Dynamics:
         self.gain = 1.0
 
     def coef(self, ms, n):
+        """The smoothing factor for a block of n samples with the given time constant in ms."""
         return math.exp(-n / (max(ms, 0.01) * 1e-3 * self.fs))
 
     def detect(self, x, attack, release, peak=False):
+        """Follows the input level with the given attack and release, as peak or RMS.
+        Returns the smoothed level in dB.
+        """
         n = x.shape[-1]
         if not n:
             return lin_to_db(self.env)
@@ -85,10 +95,12 @@ class Dynamics:
         return lin_to_db(self.env)
 
     def smooth_gain(self, target, attack, release, n):
+        """Moves the gain towards the target, faster when it goes down (attack) than up (release)."""
         c = self.coef(attack if target < self.gain else release, n)
         return target + (self.gain - target) * c
 
     def apply(self, x, target):
+        """Applies the gain to the block, ramped from the previous gain so changes don't click."""
         n = x.shape[-1]
         if target == self.gain:
             out = x * target
@@ -99,6 +111,9 @@ class Dynamics:
 
 
 def compressor_gain_db(level, threshold, ratio, knee):
+    """How many dB a compressor turns the level down, with a soft knee around the threshold.
+    Returns 0 or a negative value.
+    """
     over = level - threshold
     slope = 1 / max(ratio, 1.0) - 1
     if knee > 0 and -knee / 2 < over < knee / 2:
@@ -107,6 +122,9 @@ def compressor_gain_db(level, threshold, ratio, knee):
 
 
 def expander_gain_db(level, threshold, ratio, depth):
+    """How many dB an expander or gate turns the level down below the threshold, at most depth.
+    Returns 0 or a negative value.
+    """
     under = threshold - level
     if under <= 0:
         return 0.0
@@ -117,11 +135,13 @@ REGISTRY = {}
 
 
 def register(cls):
+    """Class decorator that makes an effect available under its kind."""
     REGISTRY[cls.kind] = cls
     return cls
 
 
 def effect_types():
+    """All registered effect classes, sorted by name for the add menu."""
     return sorted(REGISTRY.values(), key=lambda c: c.name.casefold())
 
 
@@ -130,6 +150,9 @@ def default_params(kind):
 
 
 def normalize_params(kind, params):
+    """Checks stored parameters against the effect's definition.
+    Values are kept in range, missing or broken ones get their default.
+    """
     out = default_params(kind)
     for p in REGISTRY[kind].params:
         if p.key not in (params or {}):
@@ -160,10 +183,12 @@ EQ_SLOT = "eq"
 
 
 def eq_slot():
+    """The entry that marks the EQ's position in the effect list."""
     return {"type": EQ_SLOT}
 
 
 def normalize_effect_cfg(cfg):
+    """Checks an effect from the config file. Returns None for unknown effect types."""
     if isinstance(cfg, dict) and cfg.get("type") == EQ_SLOT:
         return eq_slot()
     if not isinstance(cfg, dict) or cfg.get("type") not in REGISTRY:
@@ -173,6 +198,9 @@ def normalize_effect_cfg(cfg):
 
 
 def create_effect(cfg, fs):
+    """Creates the running effect for a config. Returns None for unknown types,
+    or if the effect can't start, e.g. because its file is missing.
+    """
     cls = REGISTRY.get(cfg.get("type"))
     if cls is None:
         return None
